@@ -6,7 +6,7 @@ import (
 	"math"
 	"strconv"
 
-	"bnema.dev/nefergui"
+	"bnema.dev/libnefer/gui"
 
 	"github.com/bnema/nefercap/internal/core"
 	"github.com/bnema/nefercap/internal/ports"
@@ -252,25 +252,25 @@ func (m *model) snapshot() visible {
 // events, other buttons, key releases and repeats) costs no redraw. Accepting
 // or canceling reports true: the overlay is closing. It allocates only when the
 // dimension label text changes.
-func (m *model) input(ev nefergui.Input) bool {
+func (m *model) input(ev gui.Input) bool {
 	if m.end != endNone || !m.sized {
 		return false
 	}
 	m.syncMode()
 	before, endBefore := m.snapshot(), m.end
 	switch ev.Kind {
-	case nefergui.InputPointerMotion:
+	case gui.InputPointerMotion:
 		m.picker.MouseMove(ev.X, ev.Y)
-	case nefergui.InputPointerPress:
+	case gui.InputPointerPress:
 		if ev.Button == btnLeft {
 			m.picker.MouseDown(ev.X, ev.Y)
 		}
-	case nefergui.InputPointerRelease:
+	case gui.InputPointerRelease:
 		if ev.Button == btnLeft {
 			m.picker.MouseUp(ev.X, ev.Y)
 		}
-	case nefergui.InputKey:
-		if ev.Pressed && !ev.Repeat && ev.Modifiers&nefergui.ModCtrl == 0 {
+	case gui.InputKey:
+		if ev.Pressed && !ev.Repeat && ev.Modifiers&gui.ModCtrl == 0 {
 			m.key(keyName(ev.Keysym))
 		}
 	}

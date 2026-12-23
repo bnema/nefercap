@@ -3,7 +3,7 @@ package selection
 import (
 	"time"
 
-	"bnema.dev/nefergui"
+	"bnema.dev/libnefer/gui"
 
 	"github.com/bnema/nefercap/internal/ports"
 )
@@ -12,15 +12,15 @@ import (
 // are built per frame; classes come from the embedded stylesheet. Boxes with no
 // area are not emitted at all, so an idle surface is one dim box plus the
 // header and footer, and no empty chip is painted.
-func view(f *nefergui.Frame, m *model) {
+func view(f *gui.Frame, m *model) {
 	m.syncMode() // a Tab on another overlay redraws this one
 	m.refreshFooter()
 	m.animate(time.Now())
-	root := f.Root(nefergui.Class("root"))
-	st := root.Stack(nefergui.Class("scene"))
+	root := f.Root(gui.Class("root"))
+	st := root.Stack(gui.Class("scene"))
 	if drawsBackdrop(m) {
 		// The frozen screen, scaled to fill the logical surface.
-		box := st.Box(nefergui.Key("backdrop"), nefergui.Class("backdrop")).Rect(0, 0, float64(m.w), float64(m.h))
+		box := st.Box(gui.Key("backdrop"), gui.Class("backdrop")).Rect(0, 0, float64(m.w), float64(m.h))
 		box.Image(m.backdrop)
 	}
 	s := m.scene()
@@ -33,7 +33,7 @@ func view(f *nefergui.Frame, m *model) {
 	mc := modeClass(m.mode)
 	for i, r := range s.edges {
 		if r.w > 0 && r.h > 0 {
-			st.Box(nefergui.Key(edgeKeys[i]), nefergui.Class("edge"), nefergui.Class(mc)).Rect(r.x, r.y, r.w, r.h)
+			st.Box(gui.Key(edgeKeys[i]), gui.Class("edge"), gui.Class(mc)).Rect(r.x, r.y, r.w, r.h)
 		}
 	}
 	hc := m.hudClass()
@@ -57,16 +57,16 @@ func view(f *nefergui.Frame, m *model) {
 		if m.toast.warn {
 			kind = "warn"
 		}
-		st.Box(nefergui.Key("toast"), nefergui.Class("toast"), nefergui.Class(kind),
-			nefergui.Class(m.toastClass())).Rect(r.x, r.y, r.w, r.h).Text(m.toast.text)
+		st.Box(gui.Key("toast"), gui.Class("toast"), gui.Class(kind),
+			gui.Class(m.toastClass())).Rect(r.x, r.y, r.w, r.h).Text(m.toast.text)
 	}
 }
 
 // chip draws one selector chip; state is shot or rec (active, in the mode
 // color), idle, or off (unavailable).
-func chip(st nefergui.Node, key string, r frect, state, fade, text string) {
+func chip(st gui.Node, key string, r frect, state, fade, text string) {
 	if r.w > 0 && r.h > 0 {
-		st.Box(nefergui.Key(key), nefergui.Class("tag"), nefergui.Class("chip"), nefergui.Class(state), nefergui.Class(fade)).Rect(r.x, r.y, r.w, r.h).Text(text)
+		st.Box(gui.Key(key), gui.Class("tag"), gui.Class("chip"), gui.Class(state), gui.Class(fade)).Rect(r.x, r.y, r.w, r.h).Text(text)
 	}
 }
 
@@ -77,22 +77,22 @@ func drawsBackdrop(m *model) bool {
 }
 
 type tagged struct {
-	node nefergui.Node
+	node gui.Node
 	ok   bool
 }
 
-func box(st nefergui.Node, key, class string, r frect) {
+func box(st gui.Node, key, class string, r frect) {
 	if r.w > 0 && r.h > 0 {
-		st.Box(nefergui.Key(key), nefergui.Class(class)).Rect(r.x, r.y, r.w, r.h)
+		st.Box(gui.Key(key), gui.Class(class)).Rect(r.x, r.y, r.w, r.h)
 	}
 }
 
 // tag draws a text tag; fade is its opacity class (o0 is opaque).
-func tag(st nefergui.Node, key, fade string, r frect) tagged {
+func tag(st gui.Node, key, fade string, r frect) tagged {
 	if r.w <= 0 || r.h <= 0 {
 		return tagged{}
 	}
-	return tagged{st.Box(nefergui.Key(key), nefergui.Class("tag"), nefergui.Class(fade)).Rect(r.x, r.y, r.w, r.h), true}
+	return tagged{st.Box(gui.Key(key), gui.Class("tag"), gui.Class(fade)).Rect(r.x, r.y, r.w, r.h), true}
 }
 
 // Static keys avoid building identity strings per frame.

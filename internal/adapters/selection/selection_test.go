@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"bnema.dev/neferclient"
-	"bnema.dev/nefergui"
+	"bnema.dev/libnefer/gui"
+	"bnema.dev/libnefer/wayland"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -44,20 +44,20 @@ func newBareModel() (*model, context.Context) {
 	return newModel(ports.Screenshot, testOutputs, 0, sess, false), ctx
 }
 
-func motion(x, y float64) nefergui.Input {
-	return nefergui.Input{Kind: nefergui.InputPointerMotion, X: x, Y: y}
+func motion(x, y float64) gui.Input {
+	return gui.Input{Kind: gui.InputPointerMotion, X: x, Y: y}
 }
 
-func button(x, y float64, pressed bool) nefergui.Input {
-	k := nefergui.InputPointerRelease
+func button(x, y float64, pressed bool) gui.Input {
+	k := gui.InputPointerRelease
 	if pressed {
-		k = nefergui.InputPointerPress
+		k = gui.InputPointerPress
 	}
-	return nefergui.Input{Kind: k, X: x, Y: y, Button: btnLeft, Pressed: pressed}
+	return gui.Input{Kind: k, X: x, Y: y, Button: btnLeft, Pressed: pressed}
 }
 
-func key(name string) nefergui.Input {
-	return nefergui.Input{Kind: nefergui.InputKey, Keysym: keysym(name), Pressed: true}
+func key(name string) gui.Input {
+	return gui.Input{Kind: gui.InputKey, Keysym: keysym(name), Pressed: true}
 }
 
 // keysym is the xkb keysym of a key name used by the tests; an unknown name
@@ -416,14 +416,14 @@ func TestSessionRunEnded(t *testing.T) {
 }
 
 func TestLayerConfig(t *testing.T) {
-	c := layerConfig("DP-1", neferclient.KeyboardExclusive)
+	c := layerConfig("DP-1", wayland.KeyboardExclusive)
 	assert.Equal(t, "DP-1", c.Output)
-	assert.Equal(t, neferclient.LayerOverlay, c.Level)
-	assert.Equal(t, neferclient.AnchorTop|neferclient.AnchorBottom|neferclient.AnchorLeft|neferclient.AnchorRight, c.Anchors)
-	assert.Equal(t, neferclient.KeyboardExclusive, c.Keyboard)
+	assert.Equal(t, wayland.LayerOverlay, c.Level)
+	assert.Equal(t, wayland.AnchorTop|wayland.AnchorBottom|wayland.AnchorLeft|wayland.AnchorRight, c.Anchors)
+	assert.Equal(t, wayland.KeyboardExclusive, c.Keyboard)
 	assert.Equal(t, int32(-1), c.ExclusiveZone)
 	assert.Nil(t, c.InputRects, "whole surface takes input")
-	assert.Equal(t, neferclient.KeyboardOnDemand, layerConfig("DP-2", neferclient.KeyboardOnDemand).Keyboard)
+	assert.Equal(t, wayland.KeyboardOnDemand, layerConfig("DP-2", wayland.KeyboardOnDemand).Keyboard)
 }
 
 func TestSceneGeometry(t *testing.T) {
@@ -691,7 +691,7 @@ func TestSelectorAllocations(t *testing.T) {
 	}
 	m := newTestModel(t)
 	m.input(button(100, 50, true))
-	same := []nefergui.Input{motion(300, 250), motion(300, 250), motion(300, 250)}
+	same := []gui.Input{motion(300, 250), motion(300, 250), motion(300, 250)}
 	for _, ev := range same { // warm the label buffer
 		m.input(ev)
 	}
@@ -739,12 +739,12 @@ func TestIdleSceneEmitsNoEmptyChip(t *testing.T) {
 func TestInputReportsOnlyVisibleChanges(t *testing.T) {
 	m := newTestModel(t)
 	assert.False(t, m.input(motion(50, 50)), "hover draws nothing")
-	assert.False(t, m.input(nefergui.Input{Kind: nefergui.InputPointerAxis, DX: 1, DY: 2}), "axis is ignored")
+	assert.False(t, m.input(gui.Input{Kind: gui.InputPointerAxis, DX: 1, DY: 2}), "axis is ignored")
 	other := button(50, 50, true)
 	other.Button = 0x111
 	assert.False(t, m.input(other), "other buttons are ignored")
-	assert.False(t, m.input(nefergui.Input{Kind: nefergui.InputFocusIn}))
-	assert.False(t, m.input(nefergui.Input{Kind: nefergui.InputPointerLeave}))
+	assert.False(t, m.input(gui.Input{Kind: gui.InputFocusIn}))
+	assert.False(t, m.input(gui.Input{Kind: gui.InputPointerLeave}))
 	release := key("g")
 	release.Pressed = false
 	assert.False(t, m.input(release), "release")

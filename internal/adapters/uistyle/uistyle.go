@@ -1,4 +1,4 @@
-// Package uistyle hands embedded NeferGUI stylesheets to NeferGUI, which loads
+// Package uistyle hands embedded gui stylesheets to libnefer/gui, which loads
 // styles only by file path.
 package uistyle
 
@@ -9,7 +9,7 @@ import (
 )
 
 // Write stores styles in a private (0600) temporary file named after pattern
-// (see os.CreateTemp) and returns its path and a remove function. NeferGUI
+// (see os.CreateTemp) and returns its path and a remove function. gui
 // reads the file once when Run starts, so callers remove it when Run returns.
 // remove is safe to call more than once; a removal failure only leaves a small
 // file in the temporary directory and is not worth failing a capture over.

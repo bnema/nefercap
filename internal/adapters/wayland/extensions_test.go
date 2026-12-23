@@ -121,7 +121,7 @@ func TestExclusionEndsWithTargetChange(t *testing.T) {
 }
 
 // hudConnection is a second connection, like the HUD's, with a surface and a
-// goroutine that reads its events, as neferclient's reader does.
+// goroutine that reads its events, as libnefer/wayland's reader does.
 func hudConnection(t *testing.T, srv *testserver.Server) (*wlturbo.Display, *core.Surface) {
 	t.Helper()
 	conn, err := net.Dial("unix", srv.Path)

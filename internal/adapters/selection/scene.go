@@ -9,7 +9,7 @@ import (
 )
 
 // Node.Rect takes logical pixels, not CSS units. Keep geometry in em
-// multiples of the stylesheet's 1rem base (NeferGUI defaults to 16px).
+// multiples of the stylesheet's 1rem base (gui defaults to 16px).
 const (
 	baseFont         = 16.0
 	tagPadY          = baseFont * 0.25

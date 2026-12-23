@@ -481,7 +481,7 @@ func (l *layerProxy) hand() (state layerState, reason uint32, violation bool) {
 // show.
 //
 // Other goroutines must keep reading display's events meanwhile (with
-// neferclient: its reader, and the owner calling Conn.Dispatch so the reader
+// libnefer/wayland: its reader, and the owner calling Conn.Dispatch so the reader
 // is never stalled by a full queue). AuthorizeLayer only sends the request
 // and waits for the answer, so it never competes with them. A refusal returns an
 // *AttachFailedError. A protocol error is returned as the

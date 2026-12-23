@@ -1,4 +1,4 @@
-// Package selection is the layer-shell capture selector, drawn with NeferGUI.
+// Package selection is the layer-shell capture selector, drawn with libnefer/gui.
 //
 // Select opens one transparent overlay layer surface on every output. Each
 // dims everything except the dragged region, draws thin accent lines and a
@@ -21,7 +21,7 @@ import (
 	"image"
 	"sync"
 
-	"bnema.dev/neferclient"
+	"bnema.dev/libnefer/wayland"
 
 	"github.com/bnema/nefercap/internal/adapters/layerui"
 	"github.com/bnema/nefercap/internal/adapters/uistyle"
@@ -87,13 +87,13 @@ func (s *Selector) WithCapabilities(c ports.Capabilities) *Selector {
 	return s
 }
 
-// These bounds mirror NeferGUI's image dimension and cache byte limits.
+// These bounds mirror gui's image dimension and cache byte limits.
 const (
 	maxBackdrop      = 8192
 	maxBackdropBytes = 64 << 20
 )
 
-// CanBackdrop reports whether an output's physical mode fits NeferGUI's image
+// CanBackdrop reports whether an output's physical mode fits gui's image
 // limits. Outputs exceeding either the side or byte limit stay live.
 func CanBackdrop(o ports.Output) bool {
 	return o.Width > 0 && o.Height > 0 && max(o.Width, o.Height) <= maxBackdrop &&
@@ -116,7 +116,7 @@ func (s *Selector) WithBackdrops(frames map[uint32]ports.Frame) (*Selector, erro
 }
 
 // backdropImage converts a validated frame to an opaque image. NRGBA is the
-// format NeferGUI uploads without another conversion.
+// format gui uploads without another conversion.
 func backdropImage(f ports.Frame) *image.NRGBA {
 	img := image.NewNRGBA(image.Rect(0, 0, f.Width, f.Height))
 	for y := range f.Height {
@@ -221,9 +221,9 @@ func (s *Selector) Select(ctx context.Context, outputs []ports.Output) (ports.Se
 
 // run shows one overlay on its own output until the context ends.
 func run(ctx context.Context, sheet string, m *model) error {
-	kb := neferclient.KeyboardOnDemand
+	kb := wayland.KeyboardOnDemand
 	if m.index == 0 {
-		kb = neferclient.KeyboardExclusive
+		kb = wayland.KeyboardExclusive
 	}
 	return layerui.Run(ctx, layerui.Config{
 		Layer:    layerConfig(m.outputs[m.index].Name, kb),
@@ -236,12 +236,12 @@ func run(ctx context.Context, sheet string, m *model) error {
 
 // layerConfig is one overlay: every edge, above windows, the given keyboard
 // mode, and an exclusive zone of -1 so no bar shifts it.
-func layerConfig(output string, keyboard neferclient.KeyboardMode) neferclient.LayerConfig {
-	return neferclient.LayerConfig{
+func layerConfig(output string, keyboard wayland.KeyboardMode) wayland.LayerConfig {
+	return wayland.LayerConfig{
 		Output:        output,
 		Namespace:     namespace,
-		Level:         neferclient.LayerOverlay,
-		Anchors:       neferclient.AnchorTop | neferclient.AnchorBottom | neferclient.AnchorLeft | neferclient.AnchorRight,
+		Level:         wayland.LayerOverlay,
+		Anchors:       wayland.AnchorTop | wayland.AnchorBottom | wayland.AnchorLeft | wayland.AnchorRight,
 		Keyboard:      keyboard,
 		ExclusiveZone: -1,
 	}

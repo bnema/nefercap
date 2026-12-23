@@ -12,8 +12,8 @@ import (
 	"sync"
 	"time"
 
-	"bnema.dev/neferclient"
-	"bnema.dev/nefergui"
+	"bnema.dev/libnefer/gui"
+	"bnema.dev/libnefer/wayland"
 
 	"github.com/bnema/nefercap/internal/adapters/layerui"
 	"github.com/bnema/nefercap/internal/adapters/uierrors"
@@ -76,18 +76,18 @@ func show(ctx context.Context, output ports.Output, area ports.Region) error {
 
 // layerConfig covers area, or the whole output for the zero area, above every
 // window, without focus or pointer input.
-func layerConfig(output string, area ports.Region) neferclient.LayerConfig {
-	c := neferclient.LayerConfig{
+func layerConfig(output string, area ports.Region) wayland.LayerConfig {
+	c := wayland.LayerConfig{
 		Output:        output,
 		Namespace:     namespace,
-		Level:         neferclient.LayerOverlay,
-		Anchors:       neferclient.AnchorTop | neferclient.AnchorBottom | neferclient.AnchorLeft | neferclient.AnchorRight,
-		Keyboard:      neferclient.KeyboardNone,
+		Level:         wayland.LayerOverlay,
+		Anchors:       wayland.AnchorTop | wayland.AnchorBottom | wayland.AnchorLeft | wayland.AnchorRight,
+		Keyboard:      wayland.KeyboardNone,
 		ExclusiveZone: -1,
-		InputRects:    []neferclient.Rect{},
+		InputRects:    []wayland.Rect{},
 	}
 	if area.Width > 0 && area.Height > 0 {
-		c.Anchors = neferclient.AnchorTop | neferclient.AnchorLeft
+		c.Anchors = wayland.AnchorTop | wayland.AnchorLeft
 		c.Margin = [4]int32{int32(area.Y), 0, 0, int32(area.X)}
 		c.Width, c.Height = int32(area.Width), int32(area.Height)
 	}
@@ -136,6 +136,6 @@ func (f *fade) class(now time.Time) string {
 	return stepClasses[max(i, 0)]
 }
 
-func view(f *nefergui.Frame, m *fade) {
-	f.Root().Box(nefergui.Key("flash"), nefergui.Class("flash"), nefergui.Class(m.class(time.Now())))
+func view(f *gui.Frame, m *fade) {
+	f.Root().Box(gui.Key("flash"), gui.Class("flash"), gui.Class(m.class(time.Now())))
 }

@@ -1,6 +1,6 @@
-// Package layerui shows one NeferGUI view on a layer surface: neferclient owns
-// the Wayland connection and surface, and neferclient/gui hosts the
-// nefergui.Renderer on it (input, present, cursor, input region, buffer
+// Package layerui shows one gui view on a layer surface: libnefer/wayland owns
+// the Wayland connection and surface, and libnefer/gui/host hosts the
+// gui.Renderer on it (input, present, cursor, input region, buffer
 // release and frame gating). Each Run has its own connection and runs
 // everything but OnSurface on the calling goroutine.
 package layerui
@@ -10,26 +10,26 @@ import (
 	"errors"
 	"fmt"
 
-	"bnema.dev/neferclient"
-	"bnema.dev/neferclient/gui"
-	"bnema.dev/nefergui"
+	"bnema.dev/libnefer/gui"
+	"bnema.dev/libnefer/gui/host"
+	"bnema.dev/libnefer/wayland"
 	"bnema.dev/wlturbo"
 )
 
 // Config describes one layer surface and the hooks of its owner loop. Every
 // hook but OnSurface runs on the goroutine that called Run.
 type Config struct {
-	Layer  neferclient.LayerConfig
-	Styles string // CSS file path for nefergui.RendererConfig.Styles
+	Layer  wayland.LayerConfig
+	Styles string // CSS file path for gui.RendererConfig.Styles
 
 	// Wake redraws the view for each value received.
 	Wake <-chan struct{}
 	// OnResize reports the logical size and scale at the first configure and
 	// on every change.
 	OnResize func(width, height int, scale float64)
-	// OnInput sees every input event before NeferGUI routes it to controls;
+	// OnInput sees every input event before gui routes it to controls;
 	// returning true redraws the view.
-	OnInput func(nefergui.Input) bool
+	OnInput func(gui.Input) bool
 	// OnSurface runs once, after the layer is configured and before its first
 	// buffer is shown, with the connection's display and the layer's
 	// wl_surface. An error ends Run and nothing is shown. It runs on its own
@@ -44,8 +44,8 @@ type Config struct {
 
 // Run shows view on a transparent layer surface until ctx ends (it returns
 // ctx.Err()), the compositor closes the surface (nil) or something fails.
-func Run[T any](ctx context.Context, cfg Config, model *T, view func(*nefergui.Frame, *T)) (err error) {
-	conn, err := neferclient.Connect(ctx, "") // WAYLAND_DISPLAY
+func Run[T any](ctx context.Context, cfg Config, model *T, view func(*gui.Frame, *T)) (err error) {
+	conn, err := wayland.Connect(ctx, "") // WAYLAND_DISPLAY
 	if err != nil {
 		return fmt.Errorf("connect: %w", err)
 	}
@@ -61,28 +61,28 @@ func Run[T any](ctx context.Context, cfg Config, model *T, view func(*nefergui.F
 	if l.surf, err = conn.NewLayerSurface(cfg.Layer); err != nil {
 		return fmt.Errorf("layer surface: %w", err)
 	}
-	gcfg := gui.Config{
-		Renderer:    nefergui.RendererConfig{Transparent: true, Styles: cfg.Styles},
+	gcfg := host.Config{
+		Renderer:    gui.RendererConfig{Transparent: true, Styles: cfg.Styles},
 		InputRegion: true,
 	}
 	if cfg.OnInput != nil {
-		gcfg.OnInput = func(in *nefergui.Input) bool { return cfg.OnInput(*in) }
+		gcfg.OnInput = func(in *gui.Input) bool { return cfg.OnInput(*in) }
 	}
-	l.s = gui.NewSurface(conn, l.surf, gcfg, model, view)
+	l.s = host.NewSurface(conn, l.surf, gcfg, model, view)
 	defer l.waitHook()
 	return l.run()
 }
 
-// loop is the app handler behind the gui.Router: it gets every event after
+// loop is the app handler behind the host.Router: it gets every event after
 // the hosted surface, and the ones no surface takes.
 type loop[T any] struct {
-	neferclient.NopHandler
+	wayland.NopHandler
 
 	ctx  context.Context
 	cfg  Config
-	conn *neferclient.Conn
-	surf *neferclient.Surface
-	s    *gui.Surface[T]
+	conn *wayland.Conn
+	surf *wayland.Surface
+	s    *host.Surface[T]
 
 	w, h        int32
 	scale       float64
@@ -98,7 +98,7 @@ type loop[T any] struct {
 
 func (l *loop[T]) run() error {
 	l.authorized = l.cfg.OnSurface == nil
-	router := gui.NewRouter(l)
+	router := host.NewRouter(l)
 	router.Add(l.s)
 	for !l.closed {
 		select {
@@ -149,12 +149,12 @@ func (l *loop[T]) run() error {
 	return nil
 }
 
-func (l *loop[T]) Configure(neferclient.SurfaceID, int32, int32) {
+func (l *loop[T]) Configure(wayland.SurfaceID, int32, int32) {
 	l.configured = true
 	l.resize()
 }
 
-func (l *loop[T]) Scale(neferclient.SurfaceID, float64) { l.resize() }
+func (l *loop[T]) Scale(wayland.SurfaceID, float64) { l.resize() }
 
 // resize reports a changed logical size or scale to OnResize. Before the
 // first configure the size is not known yet.
@@ -172,7 +172,7 @@ func (l *loop[T]) resize() {
 	}
 }
 
-func (l *loop[T]) Closed(neferclient.SurfaceID) { l.closed = true }
+func (l *loop[T]) Closed(wayland.SurfaceID) { l.closed = true }
 
 func (l *loop[T]) Error(err error) {
 	if l.err == nil {
@@ -181,7 +181,7 @@ func (l *loop[T]) Error(err error) {
 }
 
 // startHook starts OnSurface once. The owner loop keeps dispatching while it
-// waits: neferclient's reader stops reading when the event queue is full.
+// waits: the wayland connection's reader stops reading when the event queue is full.
 func (l *loop[T]) startHook() {
 	if l.hookStarted {
 		return

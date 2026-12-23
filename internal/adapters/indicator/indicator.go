@@ -23,8 +23,8 @@ import (
 	"sync"
 	"time"
 
-	"bnema.dev/neferclient"
-	"bnema.dev/nefergui"
+	"bnema.dev/libnefer/gui"
+	"bnema.dev/libnefer/wayland"
 	"bnema.dev/wlturbo"
 
 	"github.com/bnema/nefercap/internal/adapters/layerui"
@@ -142,28 +142,28 @@ func (i *Indicator) run(ctx context.Context, output ports.Output, start time.Tim
 // pointer input only inside the Stop button. Centre is that of the output, or
 // of frame when it is set: then the HUD is anchored to the top left of the
 // output and moved by margins.
-func layerConfig(output string, frame ports.Region) neferclient.LayerConfig {
-	c := neferclient.LayerConfig{
+func layerConfig(output string, frame ports.Region) wayland.LayerConfig {
+	c := wayland.LayerConfig{
 		Output:        output,
 		Namespace:     namespace,
-		Level:         neferclient.LayerOverlay,
-		Anchors:       neferclient.AnchorTop,
-		Keyboard:      neferclient.KeyboardNone,
+		Level:         wayland.LayerOverlay,
+		Anchors:       wayland.AnchorTop,
+		Keyboard:      wayland.KeyboardNone,
 		ExclusiveZone: -1,
 		Margin:        [4]int32{topMargin, 0, 0, 0},
-		InputRects:    []neferclient.Rect{stopRect()},
+		InputRects:    []wayland.Rect{stopRect()},
 		Width:         Width,
 		Height:        Height,
 	}
 	if frame.Width > 0 && frame.Height > 0 {
-		c.Anchors = neferclient.AnchorTop | neferclient.AnchorLeft
+		c.Anchors = wayland.AnchorTop | wayland.AnchorLeft
 		c.Margin = [4]int32{int32(frame.Y) + topMargin, 0, 0, int32(frame.X + max((frame.Width-Width)/2, 0))}
 	}
 	return c
 }
 
-func stopRect() neferclient.Rect {
-	return neferclient.Rect{X: Width - stopWidth, Y: 0, Width: stopWidth, Height: Height}
+func stopRect() wayland.Rect {
+	return wayland.Rect{X: Width - stopWidth, Y: 0, Width: stopWidth, Height: Height}
 }
 
 // ticker sends a non-blocking wake token every second until ctx ends.
@@ -183,11 +183,11 @@ func ticker(ctx context.Context, wake chan<- struct{}) {
 	}
 }
 
-func view(f *nefergui.Frame, m *hud) {
-	root := f.Root(nefergui.Class("hud"))
-	row := root.Row(nefergui.Class("bar"))
-	row.Text(m.refresh(time.Now()), nefergui.Key("timer"), nefergui.Class("timer"))
-	if row.Button("Stop", nefergui.Key("stop"), nefergui.Class("stop")).Activated() {
+func view(f *gui.Frame, m *hud) {
+	root := f.Root(gui.Class("hud"))
+	row := root.Row(gui.Class("bar"))
+	row.Text(m.refresh(time.Now()), gui.Key("timer"), gui.Class("timer"))
+	if row.Button("Stop", gui.Key("stop"), gui.Class("stop")).Activated() {
 		m.requestStop()
 	}
 }

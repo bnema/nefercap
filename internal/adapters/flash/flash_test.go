@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"bnema.dev/neferclient"
+	"bnema.dev/libnefer/wayland"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -16,18 +16,18 @@ import (
 func TestLayerConfigWholeOutput(t *testing.T) {
 	c := layerConfig("DP-1", ports.Region{})
 	assert.Equal(t, "DP-1", c.Output)
-	assert.Equal(t, neferclient.AnchorTop|neferclient.AnchorBottom|neferclient.AnchorLeft|neferclient.AnchorRight, c.Anchors)
+	assert.Equal(t, wayland.AnchorTop|wayland.AnchorBottom|wayland.AnchorLeft|wayland.AnchorRight, c.Anchors)
 	assert.Equal(t, [4]int32{}, c.Margin)
 	assert.Zero(t, c.Width)
 	assert.Zero(t, c.Height)
-	assert.Equal(t, neferclient.KeyboardNone, c.Keyboard)
+	assert.Equal(t, wayland.KeyboardNone, c.Keyboard)
 	assert.NotNil(t, c.InputRects, "an empty non-nil input region lets clicks through")
 	assert.Empty(t, c.InputRects)
 }
 
 func TestLayerConfigRegion(t *testing.T) {
 	c := layerConfig("DP-1", ports.Region{X: 10, Y: 20, Width: 300, Height: 200})
-	assert.Equal(t, neferclient.AnchorTop|neferclient.AnchorLeft, c.Anchors)
+	assert.Equal(t, wayland.AnchorTop|wayland.AnchorLeft, c.Anchors)
 	assert.Equal(t, [4]int32{20, 0, 0, 10}, c.Margin)
 	assert.Equal(t, int32(300), c.Width)
 	assert.Equal(t, int32(200), c.Height)
