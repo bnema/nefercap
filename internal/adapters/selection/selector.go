@@ -84,13 +84,14 @@ func (s *Selector) WithActive(outputID uint32) *Selector {
 	return s
 }
 
-func (s *Selector) activeIndex(outputs []ports.Output) int {
+// activeIndex is the initially active overlay, and whether WithActive named it.
+func (s *Selector) activeIndex(outputs []ports.Output) (index int, known bool) {
 	for i, o := range outputs {
 		if o.ID == s.activeID {
-			return i
+			return i, true
 		}
 	}
-	return 0
+	return 0, false
 }
 
 // WithCapabilities adapts the selector to the compositor: W is offered only
@@ -172,7 +173,7 @@ func (s *Selector) AllowToggle() *Selector {
 // keyboard focus; the others take it on demand, which compositors grant when
 // the pointer clicks them. Moving or pressing the pointer on an overlay makes it
 // active, except during another overlay's drag; a pointer that merely rests on
-// one when the selector opens does not. W, M, R, G and Return typed on any
+// one when the selector opens does so only without a WithActive output. W, M, R, G and Return typed on any
 // overlay act on the active one, and the chosen target kind moves with it.
 // Escape, Tab, F and the digits, which pick that whole monitor, apply to the
 // whole selection.
@@ -196,8 +197,10 @@ func (s *Selector) Select(ctx context.Context, outputs []ports.Output) (ports.Se
 	defer cancel()
 	sess := newSession(cancel)
 	sess.canFreeze = len(s.backdrops) > 0
-	active := s.activeIndex(outputs)
-	sess.active = active
+	active, known := s.activeIndex(outputs)
+	// Without a known focus, the overlay under the resting pointer is the best
+	// guess: its first motion activates it.
+	sess.active, sess.pointed = active, !known
 	s.frozen = false
 	// Build every model and the complete wakes slice before any overlay
 	// starts: a running overlay reads sess.wakes.

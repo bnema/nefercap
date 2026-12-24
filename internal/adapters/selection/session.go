@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math/bits"
 	"sync"
 	"sync/atomic"
 
@@ -44,12 +45,14 @@ type session struct {
 
 	mu sync.Mutex
 	// active is the index of the active overlay; dragging pins it. pointed is
-	// set by the first pointer event. kind is the target kind the user chose,
+	// set by the first pointer event, or from the start when the focused output
+	// is unknown. inside has a bit per overlay that contains the pointer. kind is the target kind the user chose,
 	// which the active overlay shows. keys is a ring of n presses starting at
 	// head.
 	active   int
 	dragging bool
 	pointed  bool
+	inside   uint16 // MaxOutputs bits
 	kind     core.PickKind
 	keys     [keyQueue]keyPress
 	head, n  int
@@ -107,10 +110,14 @@ func (s *session) wake(i int) {
 // decision, keeps the current one. So does the first motion of the session: it
 // is the compositor reporting where the pointer rests under the new overlays,
 // not a choice of the user, whose focus may be on another output.
+//
+// Keys still queued follow the change: waiting for the previous overlay would
+// block the selector when that one gets no frames.
 func (s *session) activate(i int, press bool) bool {
 	s.mu.Lock()
 	prev, resting := s.active, !s.pointed && !press
 	s.pointed = true
+	s.inside |= 1 << i
 	if prev == i || s.decided || s.dragging || resting {
 		ok := prev == i || resting && !s.decided && !s.dragging
 		s.mu.Unlock()
@@ -120,6 +127,30 @@ func (s *session) activate(i int, press bool) bool {
 	s.mu.Unlock()
 	s.wake(prev) // it gives up its target
 	return true
+}
+
+// leave records that the pointer left overlay i, which ends its hold. Overlays
+// have their own connections, so their events can be handled out of order: when
+// i became active after the overlay the pointer is on, that one takes over. A
+// leave without a pointer event before it, sent when the selector opens,
+// changes nothing.
+func (s *session) leave(i int) {
+	s.mu.Lock()
+	was := s.inside&(1<<i) != 0
+	s.inside &^= 1 << i
+	next := i
+	if was && s.active == i && !s.decided {
+		s.dragging = false
+		if s.inside != 0 {
+			next = bits.TrailingZeros16(s.inside)
+			s.active = next
+		}
+	}
+	s.mu.Unlock()
+	if next != i {
+		s.wake(i)
+		s.wake(next)
+	}
 }
 
 // hold records whether overlay i has a drag in progress. A drag makes its
@@ -174,9 +205,13 @@ func (s *session) popLocked() keyPress {
 
 // pickOutput accepts a digit's monitor at once and reports true. Behind keys
 // still waiting for the active overlay the digit queues instead, so that it
-// cannot overtake a Return.
+// cannot overtake a Return. During a drag on any overlay it does nothing.
 func (s *session) pickOutput(name string, r core.PickResult, mode ports.Mode, frozen bool) bool {
 	s.mu.Lock()
+	if s.dragging {
+		s.mu.Unlock()
+		return false
+	}
 	if s.n > 0 {
 		if !s.decided {
 			s.pushLocked(name)

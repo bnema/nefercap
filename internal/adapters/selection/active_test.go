@@ -4,6 +4,7 @@ import (
 	"context"
 	"sync"
 	"testing"
+	"testing/synctest"
 
 	"bnema.dev/libnefer/gui"
 	"bnema.dev/libnefer/wayland"
@@ -55,10 +56,15 @@ func outcome(t *testing.T, s *session) core.PickResult {
 
 func TestWithActiveChoosesTheFirstActiveOverlay(t *testing.T) {
 	s := New(ports.Screenshot, ports.VideoSettings{}, nil, false)
-	assert.Equal(t, 0, s.activeIndex(testOutputs))
-	assert.Equal(t, 1, s.WithActive(9).activeIndex(testOutputs))
-	assert.Equal(t, 0, s.WithActive(42).activeIndex(testOutputs), "unknown ID")
-	assert.Equal(t, 0, s.WithActive(0).activeIndex(testOutputs))
+	for _, c := range []struct {
+		id    uint32
+		index int
+		known bool
+	}{{0, 0, false}, {7, 0, true}, {9, 1, true}, {42, 0, false}} {
+		index, known := s.WithActive(c.id).activeIndex(testOutputs)
+		assert.Equal(t, c.index, index, "output %d", c.id)
+		assert.Equal(t, c.known, known, "output %d", c.id)
+	}
 	assert.Equal(t, wayland.KeyboardExclusive, keyboardMode(1, 1))
 	assert.Equal(t, wayland.KeyboardOnDemand, keyboardMode(0, 1))
 }
@@ -138,6 +144,50 @@ func TestRestingPointerDoesNotActivate(t *testing.T) {
 	a.sess.pointed = false
 	a.input(button(300, 300, true))
 	assert.Equal(t, 0, a.sess.active, "a press is always a choice")
+}
+
+func TestRestingPointerActivatesWithoutAKnownFocus(t *testing.T) {
+	a, b, _ := overlayPair(nil, 0) // pointed, as Select sets it for an unknown focus
+	b.input(motion(300, 300))
+	a.input(key("m"))
+	redraw(b)
+	assert.Equal(t, core.PickMonitor, b.picker.Kind())
+	assert.Equal(t, core.PickRegion, a.picker.Kind())
+}
+
+func TestLateEventsOfTheOverlayThePointerLeft(t *testing.T) {
+	leave := gui.Input{Kind: gui.InputPointerLeave}
+	a, b, _ := overlayPair(nil, 1)
+	b.input(motion(5, 5))
+	a.input(motion(5, 5))
+	b.input(motion(6, 6)) // handled after the pointer reached a
+	require.Equal(t, 1, a.sess.active)
+	b.input(leave)
+	assert.Equal(t, 0, a.sess.active)
+	assert.NotEmpty(t, a.wake)
+
+	a.input(leave)
+	assert.Equal(t, 0, a.sess.active, "a pointer on no overlay keeps the last one")
+}
+
+func TestLostPointerReleasesTheDragHold(t *testing.T) {
+	a, b, _ := overlayPair(nil, 0)
+	a.input(button(10, 10, true))
+	a.input(motion(200, 200))
+	a.input(gui.Input{Kind: gui.InputPointerLeave})
+	a.input(key("g")) // a key does not take the hold again
+	b.input(motion(5, 5))
+	assert.Equal(t, 1, a.sess.active)
+}
+
+func TestDigitIgnoredDuringADragOnAnyOverlay(t *testing.T) {
+	a, b, ctx := overlayPair(nil, 0)
+	a.input(button(10, 10, true))
+	a.input(motion(200, 200))
+	a.input(key("2"))
+	b.input(key("2"))
+	assert.NoError(t, ctx.Err())
+	assert.Equal(t, endNone, b.end)
 }
 
 func TestHandoverMovesTheTargetKindWithoutFeedback(t *testing.T) {
@@ -288,30 +338,34 @@ func TestNothingMovesAfterTheDecision(t *testing.T) {
 // overlay ended up active.
 func TestConcurrentActivationAndKeys(t *testing.T) {
 	for range 200 {
-		a, b, ctx := overlayPair(testWorkspaces, 1)
-		var wg sync.WaitGroup
-		own := func(m *model, events []gui.Input) {
-			wg.Go(func() {
-				for _, ev := range events {
-					redraw(m)
-					m.input(ev)
-				}
-				for {
-					select {
-					case <-ctx.Done():
-						return
-					case <-m.wake:
-						m.sync()
-					}
-				}
-			})
-		}
-		own(a, []gui.Input{key("m"), motion(1, 1), key("g"), key("r"), motion(2, 2), key("w"), key("Return")})
-		own(b, []gui.Input{motion(1, 1), motion(2, 2), motion(3, 3), motion(4, 4)})
-		wg.Wait()
-		res := outcome(t, a.sess)
-		require.Equal(t, core.PickWorkspace, res.Kind)
-		require.Equal(t, testWorkspaces[a.sess.active].OutputID, res.OutputID)
-		require.Equal(t, testWorkspaces[a.sess.active].ID, res.WorkspaceID)
+		synctest.Test(t, concurrentActivationAndKeys) // a lost wakeup is a deadlock
 	}
+}
+
+func concurrentActivationAndKeys(t *testing.T) {
+	a, b, ctx := overlayPair(testWorkspaces, 1)
+	var wg sync.WaitGroup
+	own := func(m *model, events []gui.Input) {
+		wg.Go(func() {
+			for _, ev := range events {
+				redraw(m)
+				m.input(ev)
+			}
+			for {
+				select {
+				case <-ctx.Done():
+					return
+				case <-m.wake:
+					m.sync()
+				}
+			}
+		})
+	}
+	own(a, []gui.Input{key("m"), motion(1, 1), key("g"), key("r"), motion(2, 2), key("w"), key("Return")})
+	own(b, []gui.Input{motion(1, 1), motion(2, 2), motion(3, 3), motion(4, 4)})
+	wg.Wait()
+	res := outcome(t, a.sess)
+	require.Equal(t, core.PickWorkspace, res.Kind)
+	require.Equal(t, testWorkspaces[a.sess.active].OutputID, res.OutputID)
+	require.Equal(t, testWorkspaces[a.sess.active].ID, res.WorkspaceID)
 }

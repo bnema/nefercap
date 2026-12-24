@@ -54,7 +54,7 @@ type model struct {
 	gridLines [core.GridLineCount]frect // whole-monitor guides, logical units
 
 	end  endKind
-	sess *session // shared first-decision record; the only cross-overlay state
+	sess *session // active overlay, handed-over keys and first decision; the only cross-overlay state
 
 	// backdrop is the frozen screen drawn under everything, nil for a live
 	// (transparent) overlay. It is never modified after the overlay starts.
@@ -329,13 +329,23 @@ func (m *model) apply(k keyPress) {
 	}
 }
 
-// chooseTarget applies a target key and shares the resulting kind. The session
-// is locked.
+// chooseTarget applies a target key, shares the resulting kind and confirms it
+// with a toast and a border pulse, even when the target was already selected. W
+// without a workspace on this output falls back to the monitor and says so. A
+// drag in progress keeps its target and shows nothing. The session is locked.
 func (m *model) chooseTarget(kind core.PickKind) {
-	if !m.picker.Dragging() {
-		m.selectTarget(kind)
-		m.sess.kind = m.picker.Kind()
+	if m.picker.Dragging() {
+		return
 	}
+	m.showKind(kind)
+	m.sess.kind = m.picker.Kind()
+	if kind == core.PickWorkspace && m.sess.kind != kind {
+		m.showToast(toastNoWS, warnHold, true)
+	} else {
+		m.showToast(targetToast(kind), targetHold, false)
+	}
+	m.toast.target = true
+	m.pulseBorder()
 }
 
 // decide accepts r with the mode and frozen state in force when k was typed.
@@ -376,13 +386,18 @@ func (m *model) input(ev gui.Input) bool {
 		if ev.Button == btnLeft {
 			m.picker.MouseUp(ev.X, ev.Y)
 		}
+	case gui.InputPointerLeave:
+		m.sess.leave(m.index)
 	case gui.InputKey:
 		if ev.Pressed && !ev.Repeat && ev.Modifiers&gui.ModCtrl == 0 {
 			m.key(keyName(ev.Keysym))
 		}
 	}
 	m.settle()
-	m.sess.hold(m.index, m.picker.Dragging())
+	switch ev.Kind {
+	case gui.InputPointerMotion, gui.InputPointerPress, gui.InputPointerRelease:
+		m.sess.hold(m.index, m.picker.Dragging())
+	}
 	return m.end != endBefore || m.snapshot() != before
 }
 
@@ -405,41 +420,11 @@ func (m *model) key(name string) {
 		}
 	default:
 		// A digit picks that whole monitor from any overlay, without reopening.
-		if i, ok := outputKey(name, len(m.outputs)); ok && !m.picker.Dragging() &&
+		if i, ok := outputKey(name, len(m.outputs)); ok &&
 			m.sess.pickOutput(name, core.PickResult{OutputID: m.outputs[i].ID, Kind: core.PickMonitor}, m.mode, m.frozen()) {
 			m.end = endAccepted
 		}
 	}
-}
-
-// selectTarget switches the picker target and confirms it with a toast and a
-// border pulse, even when the target was already selected. W without a
-// workspace on this output falls back to the monitor and says so. A drag in
-// progress keeps its target and shows nothing.
-func (m *model) selectTarget(kind core.PickKind) {
-	if m.picker.Dragging() {
-		return
-	}
-	if kind == core.PickWorkspace {
-		if _, _, ok := m.picker.Workspace(); !ok {
-			m.picker.SelectMonitor()
-			m.showToast(toastNoWS, warnHold, true)
-			m.toast.target = true
-			m.pulseBorder()
-			return
-		}
-	}
-	switch kind {
-	case core.PickMonitor:
-		m.picker.SelectMonitor()
-	case core.PickWorkspace:
-		m.picker.SelectWorkspace()
-	default:
-		m.picker.SelectRegion()
-	}
-	m.showToast(targetToast(kind), targetHold, false)
-	m.toast.target = true
-	m.pulseBorder()
 }
 
 // keyName is the xkb name of the keysyms the selector handles, "" for the
