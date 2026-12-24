@@ -3,7 +3,6 @@ package wayland
 import (
 	"context"
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/require"
 
@@ -91,14 +90,14 @@ func TestFocusedOutputCancelledContext(t *testing.T) {
 	require.ErrorIs(t, err, ports.ErrClosed)
 }
 
-func TestFocusedOutputCancelInterrupts(t *testing.T) {
-	s, srv := newSource(t, testserver.Config{LayerShell: true})
-	stalled, release := make(chan struct{}), make(chan struct{})
-	go srv.Do(func() { close(stalled); <-release })
-	defer close(release)
-	<-stalled
-	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+// The compositor's answer to the probe comes after the cancellation.
+func TestFocusedOutputCancelledDuringTheProbe(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
+	s, srv := newSource(t, testserver.Config{LayerShell: true, LayerCreated: cancel})
 	_, err := s.FocusedOutput(ctx)
-	require.ErrorIs(t, err, context.DeadlineExceeded)
+	require.ErrorIs(t, err, context.Canceled)
+	require.Equal(t, 1, srv.Stats().LayerSurfaces)
+	_, err = s.FocusedOutput(context.Background())
+	require.ErrorIs(t, err, ports.ErrClosed)
 }

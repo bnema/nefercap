@@ -100,6 +100,9 @@ type Config struct {
 	// placed on, sent as wl_surface.enter at its creation. Empty sends no
 	// enter, like a compositor that waits for the surface to be mapped.
 	FocusedOutput string
+	// LayerCreated, when set, runs on the display goroutine at each
+	// get_layer_surface, before anything else is answered.
+	LayerCreated func()
 }
 
 // Stats are counters observed by tests.

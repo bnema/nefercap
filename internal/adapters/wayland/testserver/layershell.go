@@ -55,6 +55,9 @@ func (h layerShell) GetLayerSurface(self *wlrlayershell.ZwlrLayerShellV1, id uin
 		return
 	}
 	s.stats.LayerSurfaces++
+	if s.cfg.LayerCreated != nil {
+		s.cfg.LayerCreated()
+	}
 	s.stats.LayerNamespace, s.stats.LayerNullOutput = namespace, out == nil
 	res.OnDestroy = func() { s.stats.Destroyed = append(s.stats.Destroyed, "layer") }
 	if out != nil {
