@@ -95,6 +95,7 @@ type Source struct {
 	frozen map[uint32]ports.Frame // by output ID, set by Freeze: Capture serves these
 	ext    extensions
 	ws     workspaceState
+	focus  focusState
 }
 
 var _ ports.Source = (*Source)(nil)

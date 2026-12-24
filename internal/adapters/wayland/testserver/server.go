@@ -1,7 +1,7 @@
 // Package testserver is a minimal in-process Wayland compositor for tests: a
 // real libwayland server (purego-libwayland) that speaks wl_output, wl_shm,
-// ext-image-capture-source-v1, ext-image-copy-capture-v1, ext-workspace-v1 and
-// NeferWL's capture extension. It is a protocol peer, not a substitute for a
+// ext-image-capture-source-v1, ext-image-copy-capture-v1, ext-workspace-v1,
+// wlr-layer-shell and NeferWL's capture extension. It is a protocol peer, not a substitute for a
 // project type: clients connect to its socket like to any compositor.
 //
 // All server state is touched only on the display goroutine: handlers run
@@ -92,6 +92,14 @@ type Config struct {
 	// FailFrames answers that many capture requests with failed(FailReason).
 	FailFrames int
 	FailReason uint32
+	// NoCompositor leaves out wl_compositor.
+	NoCompositor bool
+	// LayerShell enables zwlr_layer_shell_v1.
+	LayerShell bool
+	// FocusedOutput names the output a layer surface created without one is
+	// placed on, sent as wl_surface.enter at its creation. Empty sends no
+	// enter, like a compositor that waits for the surface to be mapped.
+	FocusedOutput string
 }
 
 // Stats are counters observed by tests.
@@ -107,6 +115,14 @@ type Stats struct {
 	WorkspaceFrames                   int // neferwl_workspace_frame_v1 objects created
 	DestroyedWorkspaceFrames          int
 	DestroyedXdgOutputs               int
+	CompositorBinds, LayerShellBinds  int
+	Surfaces, LayerSurfaces           int
+	Attaches, Commits                 int
+	// Destroyed lists destroyed "surface" and "layer" objects, in order.
+	Destroyed []string
+	// The last get_layer_surface: its namespace and whether it named no output.
+	LayerNamespace  string
+	LayerNullOutput bool
 }
 
 // Server is a running test compositor.
@@ -202,6 +218,7 @@ func (s *Server) Stats() Stats {
 	s.Do(func() {
 		st = s.stats
 		st.Attached = append([]string(nil), s.stats.Attached...)
+		st.Destroyed = append([]string(nil), s.stats.Destroyed...)
 	})
 	return st
 }
@@ -228,11 +245,17 @@ func (s *Server) setup(t testing.TB) {
 	if s.xdgOutputWanted() {
 		s.addXdgOutput(must)
 	}
-	must(wayland.NewCompositorGlobal(s.d, 4, func(c server.Client, v, id uint32) {
-		if _, err := wayland.NewCompositor(c, int32(v), id, compositorHandler{}); err != nil {
-			t.Error(err)
-		}
-	}))
+	if !s.cfg.NoCompositor {
+		must(wayland.NewCompositorGlobal(s.d, 4, func(c server.Client, v, id uint32) {
+			s.stats.CompositorBinds++
+			if _, err := wayland.NewCompositor(c, int32(v), id, compositorHandler{s}); err != nil {
+				t.Error(err)
+			}
+		}))
+	}
+	if s.cfg.LayerShell {
+		s.addLayerShell(t, must)
+	}
 	if !s.cfg.NoCopyCapture {
 		must(extimagecapturesource.NewExtOutputImageCaptureSourceManagerV1Global(s.d, 1, func(c server.Client, v, id uint32) {
 			if _, err := extimagecapturesource.NewExtOutputImageCaptureSourceManagerV1(c, int32(v), id, outputSourceManager{s}); err != nil {
@@ -276,26 +299,3 @@ func (s *Server) setup(t testing.TB) {
 		}))
 	}
 }
-
-type compositorHandler struct{}
-
-func (compositorHandler) CreateSurface(self *wayland.Compositor, id uint32) {
-	_, _ = wayland.NewSurface(self.Client(), 4, id, surfaceHandler{})
-}
-func (compositorHandler) CreateRegion(*wayland.Compositor, uint32) {}
-func (compositorHandler) Release(*wayland.Compositor)              {}
-
-type surfaceHandler struct{}
-
-func (surfaceHandler) Destroy(*wayland.Surface)                                  {}
-func (surfaceHandler) Attach(*wayland.Surface, *wayland.Buffer, int32, int32)    {}
-func (surfaceHandler) Damage(*wayland.Surface, int32, int32, int32, int32)       {}
-func (surfaceHandler) Frame(*wayland.Surface, uint32)                            {}
-func (surfaceHandler) SetOpaqueRegion(*wayland.Surface, *wayland.Region)         {}
-func (surfaceHandler) SetInputRegion(*wayland.Surface, *wayland.Region)          {}
-func (surfaceHandler) Commit(*wayland.Surface)                                   {}
-func (surfaceHandler) SetBufferTransform(*wayland.Surface, int32)                {}
-func (surfaceHandler) SetBufferScale(*wayland.Surface, int32)                    {}
-func (surfaceHandler) DamageBuffer(*wayland.Surface, int32, int32, int32, int32) {}
-func (surfaceHandler) Offset(*wayland.Surface, int32, int32)                     {}
-func (surfaceHandler) GetRelease(*wayland.Surface, uint32)                       {}
