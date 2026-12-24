@@ -43,11 +43,13 @@ type session struct {
 	canFreeze bool
 
 	mu sync.Mutex
-	// active is the index of the active overlay; dragging pins it. kind is
-	// the target kind the user chose, which the active overlay shows. keys
-	// is a ring of n presses starting at head.
+	// active is the index of the active overlay; dragging pins it. pointed is
+	// set by the first pointer event. kind is the target kind the user chose,
+	// which the active overlay shows. keys is a ring of n presses starting at
+	// head.
 	active   int
 	dragging bool
+	pointed  bool
 	kind     core.PickKind
 	keys     [keyQueue]keyPress
 	head, n  int
@@ -100,14 +102,19 @@ func (s *session) wake(i int) {
 	}
 }
 
-// activate makes overlay i the active one and reports whether it is. Another
-// overlay's drag, or the decision, keeps the current one.
-func (s *session) activate(i int) bool {
+// activate makes overlay i the active one after a pointer event on it, and
+// reports whether i may handle the event. Another overlay's drag, or the
+// decision, keeps the current one. So does the first motion of the session: it
+// is the compositor reporting where the pointer rests under the new overlays,
+// not a choice of the user, whose focus may be on another output.
+func (s *session) activate(i int, press bool) bool {
 	s.mu.Lock()
-	prev := s.active
-	if prev == i || s.decided || s.dragging {
+	prev, resting := s.active, !s.pointed && !press
+	s.pointed = true
+	if prev == i || s.decided || s.dragging || resting {
+		ok := prev == i || resting && !s.decided && !s.dragging
 		s.mu.Unlock()
-		return prev == i
+		return ok
 	}
 	s.active = i
 	s.mu.Unlock()

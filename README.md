@@ -24,6 +24,8 @@ bind.cmd+p = spawn nefercap
 
 Press the key: a selector covers every monitor. Pick what to capture, press **Tab** to switch between screenshot and recording, then confirm.
 
+Keys act on the active monitor: the focused one when the selector opens, then the one you move the pointer to. The chosen target follows the pointer from monitor to monitor.
+
 Chips at the top left show the mode (`SHOT` or `REC`) and the target (`R Region`, `M Monitor`, `W Workspace`). The active ones and the selection border take the mode color: cyan for screenshots, red for recordings. Each key press also shows a short toast in the center and pulses the border. While you drag a region, everything else fades out, leaving the region, its size and the guides.
 
 After a screenshot, a green frame briefly flashes over the captured area. It is drawn after the capture, so it never appears in the image.
@@ -33,7 +35,7 @@ While recording on NeferWL, a border marks the target and a small **REC / Stop**
 | Input | Action |
 | --- | --- |
 | Drag | Capture a rectangle |
-| Click | Capture the monitor |
+| Click | Capture the monitor, or the workspace after `W` |
 | `W`, then Enter | Capture the current workspace, or the monitor (with a warning) when there is none |
 | `M`, then Enter | Capture the monitor |
 | `1`–`9` | Pick that monitor |

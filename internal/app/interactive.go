@@ -39,7 +39,16 @@ func chooseInteractive(ctx context.Context, source *wayland.Source, outputs []po
 	if err := checkDirs(options, settings); err != nil {
 		return ports.Selection{}, false, err
 	}
-	selector := selection.New(mode, options.Video, workspaces, settings.Grid).WithCapabilities(source.Capabilities())
+	// Ask before any overlay opens: an overlay with the keyboard could change
+	// the answer. Zero (unknown) starts on the first output.
+	focused, err := source.FocusedOutput(ctx)
+	if err != nil {
+		if ctx.Err() != nil && uierrors.IsCancellation(err) {
+			return ports.Selection{}, false, ctx.Err()
+		}
+		return ports.Selection{}, false, fmt.Errorf("find the focused output: %w", err)
+	}
+	selector := selection.New(mode, options.Video, workspaces, settings.Grid).WithCapabilities(source.Capabilities()).WithActive(focused)
 	if options.Command == cli.AllInOne {
 		selector.AllowToggle()
 	}

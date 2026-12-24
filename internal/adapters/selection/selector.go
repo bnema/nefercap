@@ -170,8 +170,9 @@ func (s *Selector) AllowToggle() *Selector {
 //
 // Keyboard: the initially active overlay (see WithActive) takes exclusive
 // keyboard focus; the others take it on demand, which compositors grant when
-// the pointer clicks them. Pointer motion or a press makes an overlay active,
-// except during another overlay's drag. W, M, R, G and Return typed on any
+// the pointer clicks them. Moving or pressing the pointer on an overlay makes it
+// active, except during another overlay's drag; a pointer that merely rests on
+// one when the selector opens does not. W, M, R, G and Return typed on any
 // overlay act on the active one, and the chosen target kind moves with it.
 // Escape, Tab, F and the digits, which pick that whole monitor, apply to the
 // whole selection.

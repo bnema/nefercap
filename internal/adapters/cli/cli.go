@@ -70,7 +70,8 @@ Interactive commands (layer-shell selector over the connected outputs):
   stop        stop the active recording
   status      print the recording state
 
-Selector keys and mouse:
+Selector keys and mouse (r, m, w, g and Enter act on the active monitor: the
+focused one, then the one the pointer moves to):
   drag        select a region, accepted when the left button is released
   click       capture the whole monitor; after w, the current workspace
   r           back to region selection

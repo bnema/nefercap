@@ -345,7 +345,8 @@ func TestLateTabKeepsConfirmedMode(t *testing.T) {
 	sess.wakes = []chan struct{}{a.wake, b.wake}
 	a.resize(1920, 1080, 1)
 	b.resize(1280, 720, 1)
-	b.input(motion(1, 1)) // the pointer makes b the active overlay
+	b.input(motion(1, 1))
+	b.input(motion(2, 2)) // the pointer moved: b is the active overlay
 	b.input(key("Tab"))
 	<-a.wake
 	<-b.wake

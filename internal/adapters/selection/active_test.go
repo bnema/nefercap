@@ -19,10 +19,11 @@ var testWorkspaces = []ports.Workspace{
 	{ID: 22, OutputID: 9, Active: true, Region: ports.Region{Y: 30, Width: 1280, Height: 690}},
 }
 
-// overlayPair is two sized overlays of one session, wired like Select does it.
+// overlayPair is two sized overlays of one session, wired like Select does it,
+// after the compositor reported the resting pointer.
 func overlayPair(ws []ports.Workspace, active int) (a, b *model, ctx context.Context) {
 	sess, ctx := testSession()
-	sess.active = active
+	sess.active, sess.pointed = active, true
 	a = newModel(ports.Screenshot, testOutputs, 0, sess, false)
 	b = newModel(ports.Screenshot, testOutputs, 1, sess, false)
 	for _, m := range []*model{a, b} {
@@ -120,6 +121,23 @@ func TestPointerMotionAndPressActivate(t *testing.T) {
 	assert.Len(t, a.wake, 1)
 	a.input(button(5, 5, true))
 	assert.Equal(t, 0, a.sess.active, "a press activates")
+}
+
+func TestRestingPointerDoesNotActivate(t *testing.T) {
+	a, b, _ := overlayPair(testWorkspaces, 1)
+	a.sess.pointed = false
+	a.input(motion(300, 300)) // the enter of a pointer that did not move
+	assert.Equal(t, 1, a.sess.active, "the focused output stays active")
+	a.input(key("w"))
+	redraw(b)
+	assert.Equal(t, core.PickWorkspace, b.picker.Kind())
+	a.input(motion(301, 300))
+	assert.Equal(t, 0, a.sess.active, "a real motion activates")
+
+	a, _, _ = overlayPair(nil, 1)
+	a.sess.pointed = false
+	a.input(button(300, 300, true))
+	assert.Equal(t, 0, a.sess.active, "a press is always a choice")
 }
 
 func TestHandoverMovesTheTargetKindWithoutFeedback(t *testing.T) {

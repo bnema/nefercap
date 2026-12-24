@@ -356,7 +356,8 @@ func (m *model) input(ev gui.Input) bool {
 	}
 	// The pointer chooses the active overlay. While another overlay's drag
 	// holds it, this one ignores the pointer.
-	if (ev.Kind == gui.InputPointerMotion || ev.Kind == gui.InputPointerPress) && !m.sess.activate(m.index) {
+	press := ev.Kind == gui.InputPointerPress
+	if (press || ev.Kind == gui.InputPointerMotion) && !m.sess.activate(m.index, press) {
 		return false
 	}
 	before, endBefore := m.snapshot(), m.end
