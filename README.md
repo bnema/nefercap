@@ -97,7 +97,7 @@ nefercap screenshot -output DP-1 -region 0,0,1920x1080 -clipboard
 nefercap record -output DP-1 -fps 30 -duration 10s -file clip.mp4
 ```
 
-`nefercap -h` lists every flag. Regions use output-local logical coordinates. `-size WxH` sets an even output resolution for odd-sized sources.
+`nefercap -h` lists every flag. Regions use output-local logical coordinates. Video sizes are even: a source with an odd width or height loses its last column or row. `-size WxH` scales the video to another even size.
 
 ## Requirements
 

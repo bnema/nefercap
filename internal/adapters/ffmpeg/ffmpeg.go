@@ -122,18 +122,19 @@ func NewWithBinary(binary string) *Writer {
 }
 
 // outputSize validates settings and returns the encoded dimensions. Zero
-// dimensions retain the source resolution exactly, which yuv420p only allows
-// for even sizes; odd sources are rejected rather than cropped. Explicit
-// sizes must be even and no larger than a captured frame may be.
+// dimensions retain the source resolution. yuv420p only allows even sizes, so
+// an odd source loses its last column or row: scaling by one pixel would blur
+// the whole picture. Explicit sizes must be even and no larger than a captured
+// frame may be.
 func outputSize(f ports.Frame, s ports.VideoSettings) (int, int, error) {
 	if s.FPS < 1 || s.FPS > ports.MaxFPS {
 		return 0, 0, fmt.Errorf("ffmpeg: fps %d outside 1..%d", s.FPS, ports.MaxFPS)
 	}
 	if s.Width == 0 && s.Height == 0 {
-		if f.Width%2 != 0 || f.Height%2 != 0 {
-			return 0, 0, fmt.Errorf("ffmpeg: source %dx%d has an odd dimension; set an even output size to scale", f.Width, f.Height)
+		if f.Width < 2 || f.Height < 2 {
+			return 0, 0, fmt.Errorf("ffmpeg: source %dx%d is too small to encode", f.Width, f.Height)
 		}
-		return f.Width, f.Height, nil
+		return f.Width &^ 1, f.Height &^ 1, nil
 	}
 	if s.Width < 2 || s.Height < 2 || s.Width > ports.MaxDimension || s.Height > ports.MaxDimension ||
 		s.Width%2 != 0 || s.Height%2 != 0 {
@@ -149,9 +150,13 @@ func outputSize(f ports.Frame, s ports.VideoSettings) (int, int, error) {
 // on stdin; MP4 is fragmented to fd 3, an inherited pre-opened output file.
 // The scale filter always runs: with unchanged geometry it only performs the
 // required RGB to BT.709 limited-range YUV conversion and does not resample.
+// An output that is the odd source rounded down to even is cropped, not scaled.
 func buildArgs(f ports.Frame, outW, outH, fps int) []string {
 	filter := "scale=" + strconv.Itoa(outW) + ":" + strconv.Itoa(outH) +
 		":flags=bicubic:out_color_matrix=bt709:out_range=tv,format=yuv420p"
+	if (outW != f.Width || outH != f.Height) && outW == f.Width&^1 && outH == f.Height&^1 {
+		filter = "crop=" + strconv.Itoa(outW) + ":" + strconv.Itoa(outH) + ":0:0," + filter
+	}
 	rate := strconv.Itoa(fps)
 	return []string{
 		"-hide_banner", "-nostats", "-loglevel", "error",

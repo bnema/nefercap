@@ -80,8 +80,8 @@ func TestStartValidation(t *testing.T) {
 		{"one dimension", f, ports.VideoSettings{FPS: 30, Width: 32}, false},
 		{"odd output", f, ports.VideoSettings{FPS: 30, Width: 33, Height: 32}, false},
 		{"huge output", f, ports.VideoSettings{FPS: 30, Width: 16386, Height: 32}, false},
-		{"odd source without size", odd, ports.VideoSettings{FPS: 30}, false},
-		{"odd width source without size", newFrame(63, 48, 256, 0), ports.VideoSettings{FPS: 30}, false},
+		{"odd source without size", odd, ports.VideoSettings{FPS: 30}, true},
+		{"odd width source without size", newFrame(63, 48, 256, 0), ports.VideoSettings{FPS: 30}, true},
 		{"odd source explicit scale", odd, ports.VideoSettings{FPS: 30, Width: 32, Height: 24}, true},
 		{"even source retained", f, ports.VideoSettings{FPS: 30}, true},
 		{"output over frame limit", f, ports.VideoSettings{FPS: 30, Width: 16384, Height: 16384}, false},
@@ -107,14 +107,18 @@ func TestStartValidation(t *testing.T) {
 
 func TestBuildArgs(t *testing.T) {
 	f := newFrame(63, 47, 252, 0)
-	args := strings.Join(buildArgs(f, 62, 46, 30), " ")
-	for _, want := range []string{"-pix_fmt bgr0", "-video_size 63x47", "-vf scale=62:46:", "-preset veryfast", "-tune zerolatency", "libx264", "-threads 2", "-filter_threads 1", "pipe:3", "-an"} {
+	args := strings.Join(buildArgs(f, 32, 24, 30), " ")
+	for _, want := range []string{"-pix_fmt bgr0", "-video_size 63x47", "-vf scale=32:24:", "-preset veryfast", "-tune zerolatency", "libx264", "-threads 2", "-filter_threads 1", "pipe:3", "-an"} {
 		if !strings.Contains(args, want) {
 			t.Errorf("args missing %q: %s", want, args)
 		}
 	}
 	if strings.Contains(args, "crop") {
-		t.Error("frames must never be cropped")
+		t.Error("an explicit size scales the whole frame")
+	}
+	args = strings.Join(buildArgs(f, 62, 46, 30), " ")
+	if !strings.Contains(args, "-vf crop=62:46:0:0,scale=62:46:") {
+		t.Errorf("an odd source must lose its last column and row, not be scaled: %s", args)
 	}
 }
 
@@ -129,7 +133,9 @@ func TestOutputSize(t *testing.T) {
 		ok           bool
 	}{
 		{"retain", f, ports.VideoSettings{FPS: 1}, 64, 48, true},
-		{"odd height source", newFrame(64, 47, 256, 0), ports.VideoSettings{FPS: 1}, 0, 0, false},
+		{"odd height source", newFrame(64, 47, 256, 0), ports.VideoSettings{FPS: 1}, 64, 46, true},
+		{"odd source", newFrame(63, 47, 252, 0), ports.VideoSettings{FPS: 1}, 62, 46, true},
+		{"one pixel wide source", newFrame(1, 48, 4, 0), ports.VideoSettings{FPS: 1}, 0, 0, false},
 		{"explicit scale of odd source", newFrame(63, 47, 252, 0), ports.VideoSettings{FPS: 1, Width: 64, Height: 48}, 64, 48, true},
 		{"only width", f, ports.VideoSettings{FPS: 1, Width: 64}, 0, 0, false},
 		{"negative", f, ports.VideoSettings{FPS: 1, Width: -2, Height: 2}, 0, 0, false},
@@ -720,6 +726,7 @@ func TestRealFFmpeg(t *testing.T) {
 		cancelInstead bool
 	}{
 		{"retain padded", 64, 48, 64*4 + 16, ports.VideoSettings{FPS: 30}, 64, 48, false},
+		{"odd source", 63, 47, 63 * 4, ports.VideoSettings{FPS: 30}, 62, 46, false},
 		{"odd source scaled", 63, 47, 63 * 4, ports.VideoSettings{FPS: 30, Width: 62, Height: 46}, 62, 46, false},
 		{"scaled", 64, 48, 64 * 4, ports.VideoSettings{FPS: 60, Width: 32, Height: 24}, 32, 24, false},
 		{"graceful cancel keeps video", 64, 48, 64 * 4, ports.VideoSettings{FPS: 30}, 64, 48, true},
