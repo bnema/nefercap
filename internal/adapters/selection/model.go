@@ -25,8 +25,8 @@ const (
 
 // model is the state of one output's selector overlay. All methods run on that
 // overlay's layerui owner loop (OnResize, OnInput and the view), so nothing
-// here is locked. The decision leaves through the shared session, never through
-// this struct.
+// here needs its own lock. Keys for another overlay and the decision leave
+// through the shared session, never through this struct.
 type model struct {
 	base   ports.Mode // mode the selector started in
 	mode   ports.Mode // current mode: base flipped by the session's Tab toggles
@@ -147,6 +147,7 @@ func (m *model) resize(w, h int, scale float64) {
 	m.sized, m.w, m.h, m.scale = true, w, h, scale
 	m.label.clear()
 	m.picker.SetWorkspace(m.workspace.ID, m.workspace.Region)
+	m.sess.hold(m.index, false) // Begin dropped any drag
 	m.refreshFooter()
 	m.layoutGrid()
 }
@@ -247,6 +248,103 @@ func (m *model) snapshot() visible {
 	return visible{r, m.mode == ports.Record, m.picker.Dragging(), m.picker.Kind(), m.grid, m.live, m.picker.Status(), m.fx}
 }
 
+// sync brings this overlay up to date with the session: Tab and F, then the
+// target and the handed-over keys. It never allocates when nothing changed.
+func (m *model) sync() {
+	m.syncMode()
+	m.syncTarget()
+	m.refresh()
+}
+
+// syncTarget makes the active overlay show the chosen target kind and apply
+// the queued keys; every other overlay shows the default and drops its target
+// feedback. The keys are applied under the session lock, so the active overlay
+// cannot change between a key and its effect.
+func (m *model) syncTarget() {
+	if !m.sized || m.end != endNone {
+		return
+	}
+	s := m.sess
+	s.mu.Lock()
+	if s.decided {
+		s.mu.Unlock()
+		return
+	}
+	if s.active != m.index {
+		s.mu.Unlock()
+		m.showKind(core.PickRegion)
+		if m.toast.on && m.toast.target {
+			m.toast.on, m.pulse.on = false, false
+			m.fx++
+		}
+		return
+	}
+	m.showKind(s.kind)
+	for s.n > 0 && m.end == endNone {
+		m.apply(s.popLocked())
+	}
+	s.mu.Unlock()
+	if m.end == endAccepted {
+		s.cancel()
+	}
+}
+
+// showKind switches the picker target without feedback. A workspace falls
+// back to the monitor on an output without one.
+func (m *model) showKind(kind core.PickKind) {
+	switch kind {
+	case core.PickRegion:
+		m.picker.SelectRegion()
+	case core.PickWorkspace:
+		if _, _, ok := m.picker.Workspace(); ok {
+			m.picker.SelectWorkspace()
+			return
+		}
+		fallthrough
+	default:
+		m.picker.SelectMonitor()
+	}
+}
+
+// apply performs one queued key on the active overlay. The session is locked.
+func (m *model) apply(k keyPress) {
+	switch k.name {
+	case "m", "M":
+		m.chooseTarget(core.PickMonitor)
+	case "w", "W":
+		m.chooseTarget(core.PickWorkspace)
+	case "r", "R":
+		m.chooseTarget(core.PickRegion)
+	case "g", "G":
+		m.grid = !m.grid
+	case "Return", "KP_Enter":
+		if m.picker.Confirm() {
+			r, _ := m.picker.Result()
+			m.decide(r, k)
+		}
+	default:
+		if i, ok := outputKey(k.name, len(m.outputs)); ok && !m.picker.Dragging() {
+			m.decide(core.PickResult{OutputID: m.outputs[i].ID, Kind: core.PickMonitor}, k)
+		}
+	}
+}
+
+// chooseTarget applies a target key and shares the resulting kind. The session
+// is locked.
+func (m *model) chooseTarget(kind core.PickKind) {
+	if !m.picker.Dragging() {
+		m.selectTarget(kind)
+		m.sess.kind = m.picker.Kind()
+	}
+}
+
+// decide accepts r with the mode and frozen state in force when k was typed.
+// The session is locked; syncTarget cancels after unlocking.
+func (m *model) decide(r core.PickResult, k keyPress) {
+	m.end = endAccepted
+	m.sess.acceptLocked(r, modeAfter(m.base, k.toggles), m.sess.canFreeze && k.freezes%2 == 0)
+}
+
 // input is the OnInput callback. It reports whether the drawn state changed,
 // so pointer motion that moves nothing visible (hover, a clamped edge, axis
 // events, other buttons, key releases and repeats) costs no redraw. Accepting
@@ -256,8 +354,16 @@ func (m *model) input(ev gui.Input) bool {
 	if m.end != endNone || !m.sized {
 		return false
 	}
-	m.syncMode()
+	// The pointer chooses the active overlay. While another overlay's drag
+	// holds it, this one ignores the pointer.
+	if (ev.Kind == gui.InputPointerMotion || ev.Kind == gui.InputPointerPress) && !m.sess.activate(m.index) {
+		return false
+	}
 	before, endBefore := m.snapshot(), m.end
+	m.sync()
+	if m.end != endNone { // a handed-over key decided first
+		return true
+	}
 	switch ev.Kind {
 	case gui.InputPointerMotion:
 		m.picker.MouseMove(ev.X, ev.Y)
@@ -275,6 +381,7 @@ func (m *model) input(ev gui.Input) bool {
 		}
 	}
 	m.settle()
+	m.sess.hold(m.index, m.picker.Dragging())
 	return m.end != endBefore || m.snapshot() != before
 }
 
@@ -282,14 +389,9 @@ func (m *model) key(name string) {
 	switch name {
 	case "Escape":
 		m.picker.Cancel()
-	case "m", "M":
-		m.selectTarget(core.PickMonitor)
-	case "w", "W":
-		m.selectTarget(core.PickWorkspace)
-	case "r", "R":
-		m.selectTarget(core.PickRegion)
-	case "g", "G":
-		m.grid = !m.grid
+	case "m", "M", "w", "W", "r", "R", "g", "G", "Return", "KP_Enter":
+		m.sess.send(m.index, name)
+		m.syncTarget()
 	case "f", "F":
 		if m.freezeHint() != freezeOff {
 			m.sess.toggleFreeze()
@@ -300,13 +402,11 @@ func (m *model) key(name string) {
 			m.sess.toggle()
 			m.syncMode()
 		}
-	case "Return", "KP_Enter":
-		m.picker.Confirm()
 	default:
 		// A digit picks that whole monitor from any overlay, without reopening.
-		if i, ok := outputKey(name, len(m.outputs)); ok && !m.picker.Dragging() {
+		if i, ok := outputKey(name, len(m.outputs)); ok && !m.picker.Dragging() &&
+			m.sess.pickOutput(name, core.PickResult{OutputID: m.outputs[i].ID, Kind: core.PickMonitor}, m.mode, m.frozen()) {
 			m.end = endAccepted
-			m.sess.accept(core.PickResult{OutputID: m.outputs[i].ID, Kind: core.PickMonitor}, m.mode, m.frozen())
 		}
 	}
 }
@@ -323,6 +423,7 @@ func (m *model) selectTarget(kind core.PickKind) {
 		if _, _, ok := m.picker.Workspace(); !ok {
 			m.picker.SelectMonitor()
 			m.showToast(toastNoWS, warnHold, true)
+			m.toast.target = true
 			m.pulseBorder()
 			return
 		}
@@ -336,6 +437,7 @@ func (m *model) selectTarget(kind core.PickKind) {
 		m.picker.SelectRegion()
 	}
 	m.showToast(targetToast(kind), targetHold, false)
+	m.toast.target = true
 	m.pulseBorder()
 }
 
@@ -382,20 +484,30 @@ func (m *model) refreshFooter() {
 	}
 }
 
-// settle mirrors the picker's terminal state and refreshes the label.
+// settle mirrors the picker's terminal state reached by the pointer or
+// Escape, and refreshes the texts.
 func (m *model) settle() {
-	m.refreshFooter()
+	m.refresh()
+	if m.end != endNone {
+		return
+	}
 	switch m.picker.Status() {
 	case core.PickAccepted:
 		r, _ := m.picker.Result()
 		m.end = endAccepted
 		m.sess.accept(r, m.mode, m.frozen())
-		return
 	case core.PickCanceled:
 		m.end = endCanceled
 		m.sess.abort()
+	}
+}
+
+// refresh brings the footer and the size label up to date with the picker.
+func (m *model) refresh() {
+	if !m.sized {
 		return
 	}
+	m.refreshFooter()
 	if r, ok := m.picker.Rect(); ok {
 		m.label.set(r.Width, r.Height)
 	} else if m.picker.Kind() == core.PickMonitor {

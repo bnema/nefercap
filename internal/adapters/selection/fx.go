@@ -45,12 +45,14 @@ const (
 // toast is one centered message. start is zero until the first frame draws
 // it, so a slow frame does not eat the hold.
 type toast struct {
-	text  string
-	warn  bool
-	hold  time.Duration
-	start time.Time
-	step  int // index in opacityClasses; valid while on
-	on    bool
+	text string
+	warn bool
+	// target marks a target key's toast, which leaves with the target.
+	target bool
+	hold   time.Duration
+	start  time.Time
+	step   int // index in opacityClasses; valid while on
+	on     bool
 }
 
 // pulse thickens the selection border and lets it shrink back.

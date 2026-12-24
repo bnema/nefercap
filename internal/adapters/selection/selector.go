@@ -6,11 +6,11 @@
 // screenshot: the live compositor shows through the transparent surface.
 //
 // One overlay per output: every monitor is selectable at once. A Wayland
-// client cannot hold exclusive keyboard focus on several surfaces, so the first
-// output's overlay is keyboard-exclusive and the others take the keyboard on
-// demand (on click). Each overlay is a separate layer surface on its own
-// Wayland connection, with its own model on its own owner loop; they share only
-// a first-decision-wins session.
+// client cannot hold exclusive keyboard focus on several surfaces, so the
+// initially active overlay is keyboard-exclusive and the others take the
+// keyboard on demand (on click). Each overlay is a separate layer surface on its
+// own Wayland connection, with its own model on its own owner loop; they share
+// only a session that holds the active overlay and the first decision.
 package selection
 
 import (
@@ -56,6 +56,7 @@ type Selector struct {
 	noIndicator bool
 	backdrops   map[uint32]image.Image // frozen screens by output ID
 	frozen      bool                   // the accepted selection showed the frozen screen
+	activeID    uint32                 // output of the initially active overlay
 }
 
 var _ ports.Selector = (*Selector)(nil)
@@ -67,13 +68,29 @@ var _ ports.Selector = (*Selector)(nil)
 // invented when no workspace qualifies; a NeferWL recording of that workspace
 // keeps following it when the user switches away. grid is the initial state of the
 // whole-monitor guides; the G key toggles them per overlay. The caller assigns
-// Selection.Path. The first output passed to Select opens first, so the caller
-// orders outputs to put the preferred one first.
+// Selection.Path. Outputs are numbered in the order passed to Select; WithActive
+// chooses the overlay that is active first.
 func New(mode ports.Mode, video ports.VideoSettings, workspaces []ports.Workspace, grid bool) *Selector {
 	if video.FPS == 0 {
 		video.FPS = DefaultFPS
 	}
 	return &Selector{mode: mode, video: video, workspaces: append([]ports.Workspace(nil), workspaces...), grid: grid}
+}
+
+// WithActive makes the overlay of outputID the initially active one, with the
+// keyboard. Zero or an ID not passed to Select means the first output.
+func (s *Selector) WithActive(outputID uint32) *Selector {
+	s.activeID = outputID
+	return s
+}
+
+func (s *Selector) activeIndex(outputs []ports.Output) int {
+	for i, o := range outputs {
+		if o.ID == s.activeID {
+			return i
+		}
+	}
+	return 0
 }
 
 // WithCapabilities adapts the selector to the compositor: W is offered only
@@ -151,9 +168,13 @@ func (s *Selector) AllowToggle() *Selector {
 // directory and fails with ErrTooManyOutputs rather than dropping outputs. One
 // goroutine at a time.
 //
-// Keyboard: outputs[0] takes exclusive keyboard focus; the other overlays take
-// it on demand, which compositors grant when the pointer clicks them. Digits
-// 1..9 pick that whole monitor from whichever overlay has the keyboard.
+// Keyboard: the initially active overlay (see WithActive) takes exclusive
+// keyboard focus; the others take it on demand, which compositors grant when
+// the pointer clicks them. Pointer motion or a press makes an overlay active,
+// except during another overlay's drag. W, M, R, G and Return typed on any
+// overlay act on the active one, and the chosen target kind moves with it.
+// Escape, Tab, F and the digits, which pick that whole monitor, apply to the
+// whole selection.
 func (s *Selector) Select(ctx context.Context, outputs []ports.Output) (ports.Selection, bool, error) {
 	if err := ctx.Err(); err != nil {
 		return ports.Selection{}, false, err
@@ -174,24 +195,24 @@ func (s *Selector) Select(ctx context.Context, outputs []ports.Output) (ports.Se
 	defer cancel()
 	sess := newSession(cancel)
 	sess.canFreeze = len(s.backdrops) > 0
+	active := s.activeIndex(outputs)
+	sess.active = active
 	s.frozen = false
 	// Build every model and the complete wakes slice before any overlay
-	// starts: a running overlay reads sess.wakes on Tab or F.
+	// starts: a running overlay reads sess.wakes.
 	models := make([]*model, len(outputs))
 	for i := range outputs {
 		m := newModel(s.mode, outputs, i, sess, s.grid)
 		m.setWorkspaces(s.workspaces)
 		m.noIndicator = s.noIndicator
 		m.backdrop = s.backdrops[outputs[i].ID]
-		// Every overlay has a wake: Tab on another overlay and the key
-		// effects both redraw through it.
+		// Every overlay has a wake: other overlays and the key effects both
+		// redraw through it.
 		m.wake, m.anim = make(chan struct{}, 1), newAnimator()
 		if s.toggle {
 			m.toggle = true
 		}
-		if s.toggle || sess.canFreeze {
-			sess.wakes = append(sess.wakes, m.wake)
-		}
+		sess.wakes = append(sess.wakes, m.wake)
 		m.footerText = footerText(m.mode, m.footerKind, m.footerWorkspace, m.toggle, m.noIndicator, m.freezeHint())
 		models[i] = m
 	}
@@ -203,7 +224,7 @@ func (s *Selector) Select(ctx context.Context, outputs []ports.Output) (ports.Se
 			fx, stop := context.WithCancel(child)
 			var anim sync.WaitGroup
 			anim.Go(func() { m.anim.run(fx, m.wake) })
-			err := run(child, sheet, m)
+			err := run(child, sheet, m, keyboardMode(i, active))
 			stop()
 			anim.Wait()
 			sess.runEnded(ctx, outputs[i].Name, err)
@@ -220,11 +241,7 @@ func (s *Selector) Select(ctx context.Context, outputs []ports.Output) (ports.Se
 }
 
 // run shows one overlay on its own output until the context ends.
-func run(ctx context.Context, sheet string, m *model) error {
-	kb := wayland.KeyboardOnDemand
-	if m.index == 0 {
-		kb = wayland.KeyboardExclusive
-	}
+func run(ctx context.Context, sheet string, m *model, kb wayland.KeyboardMode) error {
 	return layerui.Run(ctx, layerui.Config{
 		Layer:    layerConfig(m.outputs[m.index].Name, kb),
 		Styles:   sheet,
@@ -232,6 +249,14 @@ func run(ctx context.Context, sheet string, m *model) error {
 		OnResize: m.resize,
 		OnInput:  m.input,
 	}, m, view)
+}
+
+// keyboardMode is overlay i's: exclusive for the initially active one.
+func keyboardMode(i, active int) wayland.KeyboardMode {
+	if i == active {
+		return wayland.KeyboardExclusive
+	}
+	return wayland.KeyboardOnDemand
 }
 
 // layerConfig is one overlay: every edge, above windows, the given keyboard

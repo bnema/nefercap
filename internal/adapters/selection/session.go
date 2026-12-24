@@ -14,15 +14,27 @@ import (
 
 var errOverlayClosed = errors.New("selection: overlay closed by the compositor")
 
+// keyQueue bounds the keys waiting for the active overlay. Repeats are not
+// queued, so only a stalled overlay could fill it; further keys are dropped.
+const keyQueue = 32
+
+// keyPress is a per-output key waiting for the active overlay, with the Tab
+// and F counts at the time it was typed.
+type keyPress struct {
+	name             string
+	toggles, freezes uint32
+}
+
 // session is the only state the per-output overlays share. Each overlay owns
 // its model and window on its own goroutine; they talk to each other only
-// through this first-decision-wins record and the shared cancel, never through
-// window or picker state.
+// through this record and the shared cancel, never through window or picker
+// state. One overlay is active: per-output keys typed on any overlay act on it.
 type session struct {
 	cancel context.CancelFunc
 
 	// toggles counts Tab presses on any overlay; wakes redraw every overlay
-	// after one. wakes is set before the overlays start and never changes.
+	// after one. wakes is indexed like the outputs, set before the overlays
+	// start and never changes.
 	toggles atomic.Uint32
 	wakes   []chan struct{}
 	// freezes counts F presses on any overlay: each flips the frozen screen
@@ -30,7 +42,16 @@ type session struct {
 	freezes   atomic.Uint32
 	canFreeze bool
 
-	mu       sync.Mutex
+	mu sync.Mutex
+	// active is the index of the active overlay; dragging pins it. kind is
+	// the target kind the user chose, which the active overlay shows. keys
+	// is a ring of n presses starting at head.
+	active   int
+	dragging bool
+	kind     core.PickKind
+	keys     [keyQueue]keyPress
+	head, n  int
+
 	decided  bool
 	accepted bool
 	result   core.PickResult
@@ -64,23 +85,119 @@ func (s *session) flip(n *atomic.Uint32) {
 	if decided {
 		return
 	}
-	for _, w := range s.wakes {
+	for i := range s.wakes {
+		s.wake(i)
+	}
+}
+
+// wake asks overlay i to redraw without blocking.
+func (s *session) wake(i int) {
+	if i < len(s.wakes) {
 		select {
-		case w <- struct{}{}:
+		case s.wakes[i] <- struct{}{}:
 		default:
 		}
 	}
+}
+
+// activate makes overlay i the active one and reports whether it is. Another
+// overlay's drag, or the decision, keeps the current one.
+func (s *session) activate(i int) bool {
+	s.mu.Lock()
+	prev := s.active
+	if prev == i || s.decided || s.dragging {
+		s.mu.Unlock()
+		return prev == i
+	}
+	s.active = i
+	s.mu.Unlock()
+	s.wake(prev) // it gives up its target
+	return true
+}
+
+// hold records whether overlay i has a drag in progress. A drag makes its
+// overlay active, even if a late event from another one was handled since its
+// press.
+func (s *session) hold(i int, dragging bool) {
+	s.mu.Lock()
+	prev := s.active
+	switch {
+	case s.decided:
+	case dragging:
+		s.active, s.dragging = i, true
+	case prev == i:
+		s.dragging = false
+	}
+	claimed := s.active != prev
+	s.mu.Unlock()
+	if claimed {
+		s.wake(prev)
+		s.wake(i) // for keys queued meanwhile
+	}
+}
+
+// send queues a per-output key typed on overlay from and wakes the active
+// overlay if that is another one; from applies its own in syncTarget.
+func (s *session) send(from int, name string) {
+	s.mu.Lock()
+	if s.decided {
+		s.mu.Unlock()
+		return
+	}
+	s.pushLocked(name)
+	to := s.active
+	s.mu.Unlock()
+	if to != from {
+		s.wake(to)
+	}
+}
+
+func (s *session) pushLocked(name string) {
+	if s.n < keyQueue {
+		s.keys[(s.head+s.n)%keyQueue] = keyPress{name, s.toggles.Load(), s.freezes.Load()}
+		s.n++
+	}
+}
+
+func (s *session) popLocked() keyPress {
+	k := s.keys[s.head]
+	s.head, s.n = (s.head+1)%keyQueue, s.n-1
+	return k
+}
+
+// pickOutput accepts a digit's monitor at once and reports true. Behind keys
+// still waiting for the active overlay the digit queues instead, so that it
+// cannot overtake a Return.
+func (s *session) pickOutput(name string, r core.PickResult, mode ports.Mode, frozen bool) bool {
+	s.mu.Lock()
+	if s.n > 0 {
+		if !s.decided {
+			s.pushLocked(name)
+		}
+		to := s.active
+		s.mu.Unlock()
+		s.wake(to)
+		return false
+	}
+	s.acceptLocked(r, mode, frozen)
+	s.mu.Unlock()
+	s.cancel()
+	return true
 }
 
 // accept records the first decision, with the mode and frozen state its
 // overlay showed, and ends every overlay.
 func (s *session) accept(r core.PickResult, mode ports.Mode, frozen bool) {
 	s.mu.Lock()
+	s.acceptLocked(r, mode, frozen)
+	s.mu.Unlock()
+	s.cancel()
+}
+
+func (s *session) acceptLocked(r core.PickResult, mode ports.Mode, frozen bool) {
 	if !s.decided {
 		s.decided, s.accepted, s.result, s.mode, s.frozen = true, true, r, mode, frozen
 	}
-	s.mu.Unlock()
-	s.cancel()
 }
 
 // abort records the first decision as "no selection" and ends every overlay.

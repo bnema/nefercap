@@ -345,6 +345,7 @@ func TestLateTabKeepsConfirmedMode(t *testing.T) {
 	sess.wakes = []chan struct{}{a.wake, b.wake}
 	a.resize(1920, 1080, 1)
 	b.resize(1280, 720, 1)
+	b.input(motion(1, 1)) // the pointer makes b the active overlay
 	b.input(key("Tab"))
 	<-a.wake
 	<-b.wake
@@ -712,6 +713,20 @@ func TestSelectorAllocations(t *testing.T) {
 		s = m.scene()
 	})
 	assert.LessOrEqual(t, n, 1.0, "a changed size allocates only its label text")
+
+	// Motion on the active overlay wakes nobody; idle redraws of both the
+	// active and an inactive overlay allocate nothing.
+	a, b, _ := overlayPair(testWorkspaces, 0)
+	a.input(key("w"))
+	a.input(motion(10, 10))
+	n = testing.AllocsPerRun(200, func() {
+		a.input(motion(10, 10))
+		a.input(motion(11, 11))
+		a.sync()
+		b.sync()
+	})
+	assert.Zero(t, n, "per-event and idle-redraw session sync")
+	assert.Empty(t, b.wake)
 	_ = s
 }
 

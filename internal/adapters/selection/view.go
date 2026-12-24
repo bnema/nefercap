@@ -13,7 +13,7 @@ import (
 // area are not emitted at all, so an idle surface is one dim box plus the
 // header and footer, and no empty chip is painted.
 func view(f *gui.Frame, m *model) {
-	m.syncMode() // a Tab on another overlay redraws this one
+	m.sync() // Tab, the pointer or keys on another overlay redraw this one
 	m.refreshFooter()
 	m.animate(time.Now())
 	root := f.Root(gui.Class("root"))
