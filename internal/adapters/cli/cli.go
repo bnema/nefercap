@@ -107,7 +107,7 @@ Flags:
   -file PATH        new file to write; optional for shot, rec; screenshot requires it unless -clipboard; record requires it
   -region X,Y,WxH   output-local logical region; default is the full output (screenshot, record)
   -fps N            frames per second, 1..%d (rec, record, default %d)
-  -size WxH         scaled video size, both even, at most %d each (rec, record, default source size)
+  -size WxH         scaled video size, both even, at most %d each (rec, record, default source size rounded down to even)
   -duration D       encoded video length such as 30s; 0 records until stopped (rec, record)
 `, ports.MaxFPS, DefaultFPS, ports.MaxDimension)
 }

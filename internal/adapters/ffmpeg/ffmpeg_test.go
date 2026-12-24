@@ -114,7 +114,7 @@ func TestBuildArgs(t *testing.T) {
 		}
 	}
 	if strings.Contains(args, "crop") {
-		t.Error("an explicit size scales the whole frame")
+		t.Error("another size scales the whole frame")
 	}
 	args = strings.Join(buildArgs(f, 62, 46, 30), " ")
 	if !strings.Contains(args, "-vf crop=62:46:0:0,scale=62:46:") {
@@ -727,7 +727,7 @@ func TestRealFFmpeg(t *testing.T) {
 	}{
 		{"retain padded", 64, 48, 64*4 + 16, ports.VideoSettings{FPS: 30}, 64, 48, false},
 		{"odd source", 63, 47, 63 * 4, ports.VideoSettings{FPS: 30}, 62, 46, false},
-		{"odd source scaled", 63, 47, 63 * 4, ports.VideoSettings{FPS: 30, Width: 62, Height: 46}, 62, 46, false},
+		{"odd source scaled", 63, 47, 63 * 4, ports.VideoSettings{FPS: 30, Width: 32, Height: 24}, 32, 24, false},
 		{"scaled", 64, 48, 64 * 4, ports.VideoSettings{FPS: 60, Width: 32, Height: 24}, 32, 24, false},
 		{"graceful cancel keeps video", 64, 48, 64 * 4, ports.VideoSettings{FPS: 30}, 64, 48, true},
 	} {
