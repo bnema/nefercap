@@ -4,7 +4,7 @@ go 1.27
 
 require (
 	bnema.dev/go-wayland-bindings v0.4.0
-	bnema.dev/libnefer/gui v0.20.1
+	bnema.dev/libnefer/gui v0.22.0
 	bnema.dev/libnefer/wayland v0.11.1
 	bnema.dev/purego-libwayland v0.14.0
 	bnema.dev/wlturbo v0.7.0
