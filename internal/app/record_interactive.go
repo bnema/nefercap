@@ -70,7 +70,7 @@ func recordInteractive(ctx context.Context, notices io.Writer, source *wayland.S
 		end.runErr = <-run()
 		life.beginShutdown()
 	} else {
-		hud := startHUD(hudCtx, output, recordedFrame(ctx, source, sel.Target), token, hudStop, life)
+		hud := startHUD(hudCtx, output, token, hudStop, life)
 		// Do not start the encoder until the compositor acknowledges the
 		// exclusion: a HUD that is not excluded would be in the video.
 		select {
@@ -157,7 +157,7 @@ type hudHandle struct {
 
 // startHUD runs the indicator on its own goroutine. Its detach callback and
 // button only signal the lifecycle; they never touch the recording.
-func startHUD(ctx context.Context, output ports.Output, frame ports.Region, token string, stop chan<- struct{}, life *lifecycle) hudHandle {
+func startHUD(ctx context.Context, output ports.Output, token string, stop chan<- struct{}, life *lifecycle) hudHandle {
 	ready := make(chan struct{}, 1)
 	done := make(chan error, 1)
 	authorize := func(hookCtx context.Context, display *wlturbo.Display, surface wlturbo.Proxy) error {
@@ -168,16 +168,14 @@ func startHUD(ctx context.Context, output ports.Output, frame ports.Region, toke
 		return nil
 	}
 	go func() {
-		hud := indicator.New(authorize, stop)
-		hud.Frame = frame
-		done <- hud.Run(ctx, output)
+		done <- indicator.New(authorize, stop).Run(ctx, output)
 	}()
 	return hudHandle{ready: ready, done: done}
 }
 
-// recordedFrame is where a workspace target is on its output, so that the HUD
-// sits in it. Anything else, or a workspace that cannot be found, is the whole
-// output (the zero Region).
+// recordedFrame is where a workspace target is on its output, so that the
+// screenshot flash covers just that. Anything else, or a workspace that cannot
+// be found, is the whole output (the zero Region).
 func recordedFrame(ctx context.Context, source *wayland.Source, t ports.Target) ports.Region {
 	if t.WorkspaceID == 0 {
 		return ports.Region{}

@@ -30,7 +30,7 @@ Chips at the top left show the mode (`SHOT` or `REC`) and the target (`R Region`
 
 After a screenshot, a green frame briefly flashes over the captured area. It is drawn after the capture, so it never appears in the image.
 
-While recording on NeferWL, a border marks the target and a small **REC / Stop** HUD shows the time. Neither appears in the video. Press the key again, or click Stop, to finish the file. Other compositors show no indicator: the selector says so, and the same key (or `nefercap stop`) finishes the file.
+While recording on NeferWL, a border marks the target and a small **REC / Stop** HUD at the top of the monitor shows the time. Neither appears in the video. Press the key again, or click Stop, to finish the file. Other compositors show no indicator: the selector says so, and the same key (or `nefercap stop`) finishes the file.
 
 | Input | Action |
 | --- | --- |
@@ -120,7 +120,7 @@ NeferWL's optional capture extension adds workspace and region sources and keeps
 | KDE Plasma | assumed | no | no | no |
 | GNOME | unsupported | no | no | no |
 
-Workspaces need `ext-workspace-v1`; with NeferWL's extension the selector outlines the workspace frame (a workspace smaller than its monitor), and the HUD sits in it (placed when the recording starts: if the workspace frame changes during the recording, the video follows it and the HUD stays in place). Without the extension `W` outlines the whole monitor and captures the workspace currently shown, as its monitor. Without the extension a region is cropped from the monitor frame. *Assumed* means it follows from the protocols the compositor advertises; only NeferWL is tested.
+Workspaces need `ext-workspace-v1`; with NeferWL's extension the selector outlines the workspace frame (a workspace smaller than its monitor). Without the extension `W` outlines the whole monitor and captures the workspace currently shown, as its monitor. Without the extension a region is cropped from the monitor frame. *Assumed* means it follows from the protocols the compositor advertises; only NeferWL is tested.
 
 A compositor may refuse a capture client; the capture then ends with an error.
 

@@ -1,6 +1,6 @@
 // Package indicator is the recording HUD: a small layer surface at the top
-// centre of the recorded output (of the workspace frame, when it is smaller)
-// showing a REC timer and a Stop button.
+// centre of the recorded output, whatever part of it is recorded, showing a REC
+// timer and a Stop button.
 //
 // It is one thin surface, not a full-output overlay: it takes no keyboard
 // focus, and only the Stop button receives pointer input; the rest of the HUD
@@ -62,13 +62,6 @@ type Indicator struct {
 	// name). It is shown after the timer, cut to 12 characters, and only as
 	// text: the HUD never draws geometry for it. Set it before Run.
 	TargetLabel string
-	// Frame optionally is the part of the output that is recorded, in
-	// output-local logical pixels (a workspace smaller than its output): the
-	// HUD sits at the top centre of it. The zero value is the whole output.
-	// The position is fixed when the recording starts: if the workspace frame
-	// changes during the recording, the video follows it and the HUD stays in
-	// place. Set it before Run.
-	Frame ports.Region
 
 	authorize Authorize
 	stop      chan<- struct{}
@@ -125,7 +118,7 @@ func (i *Indicator) run(ctx context.Context, output ports.Output, start time.Tim
 	defer func() { cancel(); wg.Wait() }()
 
 	runErr := layerui.Run(child, layerui.Config{
-		Layer:     layerConfig(output.Name, i.Frame),
+		Layer:     layerConfig(output.Name),
 		Styles:    sheet,
 		Wake:      wake,
 		OnSurface: i.authorize,
@@ -138,12 +131,10 @@ func (i *Indicator) run(ctx context.Context, output ports.Output, start time.Tim
 	return uierrors.Ended(runErr, perr != nil, perr, errOverlayClosed)
 }
 
-// layerConfig is a top-centre HUD that never takes keyboard focus and accepts
-// pointer input only inside the Stop button. Centre is that of the output, or
-// of frame when it is set: then the HUD is anchored to the top left of the
-// output and moved by margins.
-func layerConfig(output string, frame ports.Region) wayland.LayerConfig {
-	c := wayland.LayerConfig{
+// layerConfig is a HUD at the top centre of the output that never takes
+// keyboard focus and accepts pointer input only inside the Stop button.
+func layerConfig(output string) wayland.LayerConfig {
+	return wayland.LayerConfig{
 		Output:        output,
 		Namespace:     namespace,
 		Level:         wayland.LayerOverlay,
@@ -155,11 +146,6 @@ func layerConfig(output string, frame ports.Region) wayland.LayerConfig {
 		Width:         Width,
 		Height:        Height,
 	}
-	if frame.Width > 0 && frame.Height > 0 {
-		c.Anchors = wayland.AnchorTop | wayland.AnchorLeft
-		c.Margin = [4]int32{int32(frame.Y) + topMargin, 0, 0, int32(frame.X + max((frame.Width-Width)/2, 0))}
-	}
-	return c
 }
 
 func stopRect() wayland.Rect {

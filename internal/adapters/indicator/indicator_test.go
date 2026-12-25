@@ -123,30 +123,17 @@ func TestRequestStopNeverBlocks(t *testing.T) {
 }
 
 func TestLayerConfigTakesNoFocusAndOnlyStopInput(t *testing.T) {
-	c := layerConfig("DP-1", ports.Region{})
+	c := layerConfig("DP-1")
 	assert.Equal(t, wayland.KeyboardNone, c.Keyboard)
 	assert.Equal(t, wayland.LayerOverlay, c.Level)
-	assert.Equal(t, wayland.AnchorTop, c.Anchors)
+	assert.Equal(t, wayland.AnchorTop, c.Anchors, "the compositor centres it on the output")
+	assert.Equal(t, [4]int32{topMargin, 0, 0, 0}, c.Margin)
 	assert.Equal(t, [2]int32{Width, Height}, [2]int32{c.Width, c.Height}, "the compositor needs the size on unanchored axes")
 	assert.Equal(t, int32(-1), c.ExclusiveZone)
 	require.Len(t, c.InputRects, 1)
 	r := c.InputRects[0]
 	assert.Equal(t, wayland.Rect{X: Width - stopWidth, Width: stopWidth, Height: Height}, r)
 	assert.LessOrEqual(t, r.X+r.Width, int32(Width))
-}
-
-func TestLayerConfigCentresOnTheRecordedFrame(t *testing.T) {
-	c := layerConfig("DP-1", ports.Region{X: 100, Y: 50, Width: 1000, Height: 600})
-	assert.Equal(t, wayland.AnchorTop|wayland.AnchorLeft, c.Anchors)
-	assert.Equal(t, [4]int32{50 + topMargin, 0, 0, 100 + (1000-Width)/2}, c.Margin)
-	assert.Equal(t, wayland.KeyboardNone, c.Keyboard)
-	// A frame narrower than the HUD starts at its left edge.
-	c = layerConfig("DP-1", ports.Region{X: 7, Width: 100, Height: 100})
-	assert.Equal(t, int32(7), c.Margin[3])
-	// No frame: the whole output, centred by the compositor.
-	c = layerConfig("DP-1", ports.Region{})
-	assert.Equal(t, wayland.AnchorTop, c.Anchors)
-	assert.Equal(t, [4]int32{topMargin, 0, 0, 0}, c.Margin)
 }
 
 func TestHUDReadabilityAndStopGeometry(t *testing.T) {
