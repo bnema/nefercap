@@ -178,6 +178,23 @@ func TestLostPointerReleasesTheDragHold(t *testing.T) {
 	a.input(key("g")) // a key does not take the hold again
 	b.input(motion(5, 5))
 	assert.Equal(t, 1, a.sess.active)
+
+	// Back without a button: no region grows, and a click picks the monitor.
+	a.input(motion(500, 500))
+	assert.False(t, a.picker.Dragging())
+	a.input(button(600, 600, true))
+	a.input(button(600, 600, false))
+	res := outcome(t, a.sess)
+	assert.Equal(t, core.PickMonitor, res.Kind)
+	assert.Equal(t, uint32(7), res.OutputID)
+}
+
+func TestTargetKeyIgnoredWhilePressed(t *testing.T) {
+	a, _, _ := overlayPair(testWorkspaces, 0)
+	a.input(button(10, 10, true)) // not a drag yet
+	a.input(key("w"))
+	assert.Equal(t, core.PickRegion, a.picker.Kind())
+	assert.False(t, a.toast.on, "nothing changed, so nothing is announced")
 }
 
 func TestDigitIgnoredDuringADragOnAnyOverlay(t *testing.T) {

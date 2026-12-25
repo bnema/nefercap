@@ -121,6 +121,10 @@ func (p *Picker) Kind() PickKind { return p.kind }
 // Dragging reports whether a press has passed DragThreshold.
 func (p *Picker) Dragging() bool { return p.dragging }
 
+// Pressed reports whether the button is down, before or during a drag. The
+// kind cannot change meanwhile.
+func (p *Picker) Pressed() bool { return p.pressed }
+
 // Rect returns the normalized live drag rectangle; ok is false when not
 // dragging.
 func (p *Picker) Rect() (r ports.Region, ok bool) { return p.rect, p.dragging }
@@ -242,6 +246,17 @@ func (p *Picker) MouseUp(x, y float64) bool {
 	}
 	p.status = PickAccepted
 	p.result = PickResult{OutputID: p.outputID, Region: r, Kind: PickRegion}
+	return true
+}
+
+// Release drops a press or drag whose pointer is lost, without a decision; the
+// kind is kept and picking continues.
+func (p *Picker) Release() bool {
+	if p.status != PickActive || !p.pressed {
+		return false
+	}
+	p.pressed, p.dragging = false, false
+	p.rect = ports.Region{}
 	return true
 }
 

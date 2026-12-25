@@ -332,9 +332,10 @@ func (m *model) apply(k keyPress) {
 // chooseTarget applies a target key, shares the resulting kind and confirms it
 // with a toast and a border pulse, even when the target was already selected. W
 // without a workspace on this output falls back to the monitor and says so. A
-// drag in progress keeps its target and shows nothing. The session is locked.
+// press or drag in progress keeps its target and shows nothing. The session is
+// locked.
 func (m *model) chooseTarget(kind core.PickKind) {
-	if m.picker.Dragging() {
+	if m.picker.Pressed() {
 		return
 	}
 	m.showKind(kind)
@@ -387,6 +388,7 @@ func (m *model) input(ev gui.Input) bool {
 			m.picker.MouseUp(ev.X, ev.Y)
 		}
 	case gui.InputPointerLeave:
+		m.picker.Release() // no release event will follow
 		m.sess.leave(m.index)
 	case gui.InputKey:
 		if ev.Pressed && !ev.Repeat && ev.Modifiers&gui.ModCtrl == 0 {

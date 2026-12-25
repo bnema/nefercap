@@ -78,7 +78,8 @@ func New(mode ports.Mode, video ports.VideoSettings, workspaces []ports.Workspac
 }
 
 // WithActive makes the overlay of outputID the initially active one, with the
-// keyboard. Zero or an ID not passed to Select means the first output.
+// keyboard. With zero or an ID not passed to Select, that is the first output
+// until the pointer is reported on another.
 func (s *Selector) WithActive(outputID uint32) *Selector {
 	s.activeID = outputID
 	return s

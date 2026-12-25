@@ -172,27 +172,3 @@ func startHUD(ctx context.Context, output ports.Output, token string, stop chan<
 	}()
 	return hudHandle{ready: ready, done: done}
 }
-
-// recordedFrame is where a workspace target is on its output, so that the
-// screenshot flash covers just that. Anything else, or a workspace that cannot
-// be found, is the whole output (the zero Region).
-func recordedFrame(ctx context.Context, source *wayland.Source, t ports.Target) ports.Region {
-	if t.WorkspaceID == 0 {
-		return ports.Region{}
-	}
-	list, err := source.Workspaces(ctx)
-	if err != nil {
-		if ctx.Err() != nil {
-			return ports.Region{}
-		}
-		log := logging.For(ctx, "app")
-		log.Warn().Err(err).Msg("workspace frame unavailable: using the whole output")
-		return ports.Region{}
-	}
-	for _, w := range list {
-		if w.ID == t.WorkspaceID && w.OutputID == t.OutputID {
-			return w.Region
-		}
-	}
-	return ports.Region{}
-}
